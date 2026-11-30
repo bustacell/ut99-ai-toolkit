@@ -1,9 +1,10 @@
 r"""Assemble the MINIATURES single take: rendered frames + museum labels + songs, then credits.
 
-  python mini_takefilm.py draft|master [--src FRAMES_DIR]
+  python mini_takefilm.py draft|master [--src FRAMES_DIR] [--name miniatures] [--out DIR]
 Reads output\work\miniatures\take_timeline.json and <src>\####.png (missing frames hold the last one, so a draft
 works mid-render). draft: 1920x1080 -> output\miniatures_draft.mp4; master: 3840x2160 (Lanczos, type drawn at 4K),
--14 LUFS -> output\miniatures.mp4 + output\miniatures_1080p.mp4.
+-14 LUFS -> output\miniatures.mp4 + output\miniatures_1080p.mp4. Both overwrite an older film: give a new version
+its own --name (--name miniatures_v3 -> miniatures_v3_draft.mp4 ...), --out to put it on a roomier drive.
 
 Music: UT's title theme over the opening, then each model's own song from the moment the camera arrives (crossfaded;
 consecutive models with the same song share one stretch), the menu music over the finale and the credits.
@@ -28,7 +29,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('mode', choices=['draft', 'master'])
     ap.add_argument('--src', default=FRAMES, help='frame folder (default: paths.FRAMES)')
+    ap.add_argument('--name', default='miniatures', help='file name of the film, without extension')
+    ap.add_argument('--out', default=OUT, help='folder for the film (default: output)')
     o = ap.parse_args()
+    os.makedirs(o.out, exist_ok=True)
     W, H, K = (3840, 2160, 2) if o.mode == 'master' else (1920, 1080, 1)
     T.set_k(K)
     tl = json.load(open(os.path.join(prev.WORK, 'take_timeline.json')))
@@ -55,8 +59,8 @@ def main():
     MF.build_audio(segs, total_s, wav)
 
     # ---------------------------------------------------------------- video
-    name = 'miniatures' if o.mode == 'master' else 'miniatures_draft'
-    tmp = os.path.join(OUT, name + '_v.mp4')
+    name = o.name if o.mode == 'master' else o.name + '_draft'
+    tmp = os.path.join(o.out, name + '_v.mp4')
     ff = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}',
                            '-r', str(FPS), '-i', '-', '-c:v', 'libx264', '-preset', 'slow',
                            '-crf', '16' if o.mode == 'master' else '20', '-pix_fmt', 'yuv420p', tmp],
@@ -102,15 +106,16 @@ def main():
         ff.stdin.write(fr.convert('RGB').tobytes())
     ff.stdin.close()
     ff.wait()
-    final = os.path.join(OUT, name + '.mp4')
-    af = 'loudnorm=I=-14:TP=-1.5:LRA=11' if o.mode == 'master' else 'loudnorm=I=-16:TP=-1.5'
+    final = os.path.join(o.out, name + '.mp4')
+    # AAC raises the peak a little: a limit of -1.5 ended up above -1 dB
+    af = 'loudnorm=I=-14:TP=-2:LRA=11' if o.mode == 'master' else 'loudnorm=I=-16:TP=-1.5'
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', tmp, '-i', wav, '-map', '0:v', '-map', '1:a', '-c:v', 'copy',
                     '-af', af, '-ar', '48000', '-c:a', 'aac', '-b:a', '256k', '-shortest', final], check=True)
     os.remove(tmp)
     if o.mode == 'master':
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', final, '-vf', 'scale=1920:1080:flags=lanczos',
                         '-c:v', 'libx264', '-crf', '18', '-preset', 'slow', '-c:a', 'copy',
-                        os.path.join(OUT, 'miniatures_1080p.mp4')], check=True)
+                        os.path.join(o.out, name + '_1080p.mp4')], check=True)
     print('->', final, f'{total_s:.1f}s')
 
 

@@ -20,7 +20,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Python tests (privacy check, planner, assembler, export)
+      - name: Install numpy (map check)
+        run: python -m pip install numpy
+
+      - name: Python tests (privacy check, planner, assembler, export, map check)
         run: python -m unittest discover -s tests -v
 
       - name: PowerShell checks (every script parses, render-resume decisions)

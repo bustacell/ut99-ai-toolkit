@@ -23,8 +23,9 @@ python prev.py face deck                                   # optional: single-ex
 & $blender -b -P mini_take.py -- out\sheet step=48 res=640x360 samples=8   # coarse contact sheet of the WHOLE take
 python render_take.py                                      # full render, 2 workers, resumable
 python mini_takefilm.py draft                              # 1080p, works mid-render (missing frames are held)
-python mini_takefilm.py master                             # 4K + 1080p, -14 LUFS
-python mini_thumbs.py                                      # 3 thumbnails (frame numbers are film-specific)
+python ..\..\flicker_check.py <frames folder>              # after the render: blinking shadows, lights, surfaces
+python mini_takefilm.py master --name miniatures_v2        # 4K + 1080p, -14 LUFS; --name keeps an older film
+python mini_thumbs.py --name miniatures_v2                 # 3 thumbnails (frame numbers are film-specific)
 ```
 
 `plan.json` is the lineup: per exhibit the map, its song, and the camera values for the single-exhibit scenes
@@ -50,10 +51,17 @@ The nav-graph tools stay in the folder as reference (nav extraction and line-of-
 - Over roofed maps it skims just above the roofs, which are invisible from above (section 3): you still look straight
   down into rooms and corridors.
 - Motion: one C1-continuous curve in time (centripetal Catmull-Rom / Hermite through time-stamped keys), the aim
-  point likewise; no roll.
+  point likewise.
+- **Looking straight down flips an upright camera:** `to_track_quat('-Z', 'Y')` keeps the horizon level, and when the
+  aim point passes under the camera the picture turns by up to 180 deg in a single frame. `level_quats()` leaves the
+  path and the aim alone and eases only the roll around those moments, so the camera never turns more than `turn`
+  (3.5) deg per frame; the picture banks a little there. Limiting the tilt and smoothing the heading instead ruined
+  the framing. `turn=360` renders without the limit's stop.
+- **Key the camera with quaternions:** Euler keys can jump by 360 deg between two frames. The still frames look
+  right, but motion blur smears the whole picture for two frames.
 - **Every frame is checked** before rendering: no surface crossed between consecutive camera positions, nothing
-  closer than 0.9 m. The result goes into `take_timeline.json` (`check.crossings`, `check.too_close`); the first film
-  had 0 / 0 on all frames.
+  closer than 0.9 m, no turn above the limit. The result goes into `take_timeline.json` (`check.crossings`,
+  `check.too_close`, `check.fast_turns`).
 - `aim()` (ray-cast focus) must only accept hits on the model object: once it hit the gallery floor and the Face
   shot looked at the floor.
 - The skim path runs between the two navigation points farthest apart, bowed through the point farthest from that
@@ -75,8 +83,21 @@ The nav-graph tools stay in the folder as reference (nav extraction and line-of-
 - **Look:** EEVEE, AgX "Punchy", bloom through the compositor (`scene.compositing_node_group` in Blender 5), DOF with
   the f-stop scaled by the framed width (`fstop = fstop_equiv / framed_width`) for a tilt-shift miniature feel.
 - **Shadow pool:** "Shadow buffer full" appears with many lamps close up: `shadow_pool_size` 256 (single shots) /
-  512 (gallery). A few warnings remain and are harmless.
+  1024 (gallery). **The warning is not harmless:** with 512, whole shadows vanished in some frames and came back in
+  the next, different ones each time the frames were rendered. Raise the pool until a test of the worst spot logs no
+  warning. Blender buffers its log and writes many warnings at once, so their place in the log does not tell you the
+  frame: render the suspects one range at a time and count.
+- **A huge floor must not cast shadows:** the gallery floor is kilometres wide, and at some camera positions EEVEE
+  let it shadow itself: pools of museum light went out, for one frame or several. Nothing is below the floor, so
+  `visible_shadow = False` on it changes nothing else.
 - The player figure: `utblend.Character` with the Commando mesh, posed on the first plinth.
+- **Z-fighting (flickering floors):** in the first film the plinth top was at exactly the height of each model's
+  lowest floor, so whole pieces of floor swapped with the black lacquer from frame to frame. Worst: Morpheus (its
+  ground), Deck16 and Stalwart (half its floors). Floating models were never affected. Now the plinth ends
+  `max(0.12, 0.002 * diag)` below the model (the models and the camera's targets stay put), the brass trim stands out
+  `max(0.1, 0.001 * diag)`, and `clip_start` is 0.45 instead of 0.05: a tiny near plane wastes the depth precision
+  that far models need. `mini_take.py` runs `scene_zcheck.py` first and stops when surfaces share a plane
+  (`zcheck=0` skips it). A still never shows this: compare consecutive frames.
 
 ## 4. Type, music, thumbnails
 
@@ -101,6 +122,12 @@ The nav-graph tools stay in the folder as reference (nav extraction and line-of-
 - **Review before the long render:** a coarse contact sheet of the whole take (`step=48`, 640x360, 8 samples), then
   full-quality stills at the risky moments (dives, the largest models, the finale). Three such rounds fixed
   darkness, close passes, a camera aimed at the floor and a flat finale before the 21 h render started.
+- **Review after the long render:** decode every PNG, run `tools\flicker_check.py` on the whole take, and look at the
+  worst frames next to their neighbours. It only finds faults of a single frame; after a re-render, also compare the
+  new frames with the old ones wherever the camera is the same (that shows lights and shadows that are missing for
+  longer). Single bad frames can be rendered again from the saved `.blend` (`save=x.blend`) and replaced: keep the
+  originals and run the check on that range again. Render hours need free space on the system drive too: the Windows
+  page file grows there.
 - Test clips (`testclip.py`) clear stale PNGs first: leftover frames from a longer run made clips too long.
 - Write Windows paths in Python as raw strings: `'C:\Windows\Fonts\bahnschrift.ttf'` contains `\b` (a backspace).
 - `config.json` for extract_assets: use forward slashes, or JSON escaping breaks on backslashes.

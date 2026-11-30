@@ -84,6 +84,13 @@ Conventions you will need (details in `docs/BLENDER.md` section 3):
   long render, and wait for their verdict. In past films half of the first looks needed changes.
 - For animation, render an **animatic** first (Workbench, fast) and assemble it with temp sound. Gate every long
   render behind an approved animatic.
+- **Check for z-fighting before every long render:** `blender.exe -b X.blend -P tools\blender\scene_zcheck.py -- gap=0.05`
+  (exit code 1 = surfaces will flicker). Fix what it names, then render a few *consecutive* full-quality frames and
+  compare them: flicker never shows in a single still. Any `Shadow buffer full` in the log means missing shadows:
+  raise `eevee.shadow_pool_size` until a test of the heaviest spot logs none. Check that the camera never turns more
+  than a few degrees per frame (it flips when it looks straight down) and key it with quaternions.
+- **After every long render:** `python tools\flicker_check.py FRAMES_DIR`, then look at the frames it names next to
+  their neighbours before you assemble anything.
 - Then the final render in the background. The render scripts are resumable (they skip finished frames); say how
   long it will take (measure seconds per frame on a few frames first).
 - After a crash or a full disk: delete 0-byte placeholder PNGs (claims of a dead worker) and verify every frame with

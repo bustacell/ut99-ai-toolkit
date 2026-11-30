@@ -174,7 +174,9 @@ def spark_sculpture(cx, cy, cz, r_long, normal, ray_tex, ring_tex, thick=16, n=1
         wd = r_long * 0.12 * (1 if k % 2 == 0 else 0.75)
         ca, sa = math.cos(ang), math.sin(ang)
         pts = [P(ca * r_in - sa * wd / 2, sa * r_in + ca * wd / 2), P(ca * r_in + sa * wd / 2, sa * r_in - ca * wd / 2), P(ca * r1, sa * r1)]
-        tri_prism_pts(pts, N, thick, ray_tex)
+        # neighbouring rays overlap near the centre and non-solid brushes are never cut against each other: the
+        # short rays are 2 uu thinner per side, so the front faces don't share a plane (z-fighting)
+        tri_prism_pts(pts, N, thick - 4 * (k % 2), ray_tex)
     rings = [(r_in * 0.55, r_in * 0.95, ray_tex)] + ([(r_long * 1.08, r_long * 1.14, ring_tex)] if halo else [])
     for r0, r1, tex in rings:
         seg = 24
@@ -233,7 +235,7 @@ def shaft_sheets(cx, cy, z_top, r_top, z_bot, r_bot, n=4):
     if os.environ.get("LUMEN_NO_SHEETS"):
         return
     for k in range(n):
-        a = math.pi * k / n
+        a = math.pi * k / n + math.radians(3)      # turned off the axes: the sculpture's ring seams lie in those planes
         c, s = math.cos(a), math.sin(a)
         v = [(cx - c * r_top, cy - s * r_top, z_top), (cx + c * r_top, cy + s * r_top, z_top),
              (cx + c * r_bot, cy + s * r_bot, z_bot), (cx - c * r_bot, cy - s * r_bot, z_bot)]

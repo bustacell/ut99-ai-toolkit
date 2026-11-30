@@ -1,9 +1,10 @@
 r"""Three MINIATURES thumbnails from the rendered take, type in the film's museum style (Georgia Pro).
 
-  python mini_thumbs.py
--> output\miniatures_thumb1_museum.jpg, _thumb2_lava.jpg, _thumb3_to-scale.jpg (1280x720) + _4k.jpg (3840x2160).
-Design coordinates are 1920x1080 (mini_type K=2 draws them at 4K).
+  python mini_thumbs.py [--name miniatures]
+-> output\<name>_thumb1_museum.jpg, _thumb2_lava.jpg, _thumb3_to-scale.jpg (1280x720) + _4k.jpg (3840x2160).
+An older set with the same name is overwritten. Design coordinates are 1920x1080 (mini_type K=2 draws them at 4K).
 """
+import argparse
 import os
 
 from PIL import Image, ImageEnhance, ImageDraw, ImageFilter
@@ -12,6 +13,9 @@ import mini_type as T
 
 from paths import FRAMES as SRC, OUT  # noqa: E402
 W, H = 3840, 2160
+ap = argparse.ArgumentParser()
+ap.add_argument('--name', default='miniatures', help='start of the file names')
+NAME = ap.parse_args().name
 
 
 def base(frame, lift=1.15, con=1.08, vig=0.55, zoom=1.0):
@@ -35,8 +39,8 @@ def base(frame, lift=1.15, con=1.08, vig=0.55, zoom=1.0):
 
 def save(im, name):
     rgb = im.convert('RGB')
-    rgb.save(os.path.join(OUT, f'miniatures_{name}_4k.jpg'), quality=93)
-    rgb.resize((1280, 720), Image.LANCZOS).save(os.path.join(OUT, f'miniatures_{name}.jpg'), quality=92)
+    rgb.save(os.path.join(OUT, f'{NAME}_{name}_4k.jpg'), quality=93)
+    rgb.resize((1280, 720), Image.LANCZOS).save(os.path.join(OUT, f'{NAME}_{name}.jpg'), quality=92)
     print(name)
 
 

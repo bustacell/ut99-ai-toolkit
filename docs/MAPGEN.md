@@ -30,10 +30,47 @@ python tools\mapgen\temple.py "$w\temple.t3d"                                   
   udir, vdir, margin)`: `vtop` puts a texture's top edge at a world Z (trim bands), `fit`/`fitv` stretch it exactly
   once across a face (pillar sides, frames), `udir`/`vdir` give explicit image directions (skybox faces).
 - `Build-Map.ps1`: `ucc exec` with UnrealEd's build sequence; `-CustomTextures <dir>` imports every BMP/PNG into the
-  map's own package (`MyLevel`), so the map stays one file.
+  map's own package (`MyLevel`), so the map stays one file. Runs `map_check.py` before and after the build.
+- `map_check.py`: finds layout mistakes and z-fighting without starting the game (next section).
 - `Shoot-Map.ps1`: records a short spectator demo on the map once per build, then plays it back and places DDCam
   (`mode=static p= at= fov=`) per shot of the JSON list. Exact, repeatable framing; the same demo can drive DDCam
   fly moves for a flythrough film.
+
+## Map check
+
+```powershell
+python tools\mapgen\map_check.py "$w\mymap.t3d" --map CTF-MyMap     # layout, before the build (seconds)
+python tools\mapgen\map_check.py <UT>\Maps\CTF-MyMap.unr            # z-fighting, after the build (seconds)
+```
+
+`Build-Map.ps1` runs both. An ERROR stops it (before the build nothing is built; after it the `.unr` exists but must
+not be released). WARN and NOTE are for you to judge. `-NoCheck` continues anyway, for experiments only.
+
+**Before the build** (`.t3d`):
+- ERROR: first brush is not the dummy builder brush; polygons with more than 16 vertices, without area or not flat;
+  no PlayerStart, or one inside solid geometry or on top of another; not exactly one flag per team or a team without
+  a start; a flag that a team can't walk to.
+- WARN: starts that touch a wall or hang in the air, uneven or few starts, a start closer to the enemy flag, flags
+  under 2000 uu apart, bot markers inside solids or out of reach, no PathNode / AlternatePath, less than 112 uu above
+  stairs, falls over 600 uu (damage starts at about 608: `TakeFallingDamage`, 750 + JumpZ 325 uu/s, gravity 950).
+- "Can walk" = steps up to 25 uu, 78 uu of height, falling allowed. No jumping, because bots must get there too.
+  With teleporters, lifts, kickers or warp zones in the map, an unreachable flag is only a warning.
+- First catch: the wainscot in `facility.py` / `spark.py` ran across all three doors of each base (the "trim added
+  after a corridor cut-out" trap below). Nobody could get in; `wainscot_box(doors=...)` now leaves the doors free.
+- Limits: an 8 uu grid (coarser for huge maps, with a warning) that follows points, not the width of a player.
+  Scaled, rotated or concave brushes are left out, with a warning. It does not replace the bot playtest.
+
+**After the build** (`.unr`): z-fighting = two surfaces in (almost) the same plane that overlap and can be seen from
+the same side. `tools/zfight.py` compares the polygons of the compiled BSP:
+- The editor's CSG cuts *solid* brushes against each other, so coplanar solid brushes are fine. **Non-solid brushes
+  and sheets are never cut:** every overlapping pair in one plane stays. Rule: give them different depths.
+- **Keep overlays 1 uu or more off the surface behind them.** Measured on stock maps: no coplanar pairs between
+  different surfaces, overlays at 1 to 2 uu. Closer than 0.9 uu is an ERROR.
+- Overlaps buried inside an object (end faces between ring segments) can't be seen and are only counted.
+- First catch: the rays of Lumen's Spark sculptures overlap near the centre with their fronts in one plane (about
+  100 visible overlaps). Short rays are now 2 uu thinner per side, and the light-shaft sheets are turned 3 degrees,
+  off the planes of the ring seams.
+- Not covered: movers (reported), meshes, decals, and shimmer from fine textures. Look at those in the game.
 
 ## Traps (each one cost a test round)
 

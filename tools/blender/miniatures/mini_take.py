@@ -9,7 +9,8 @@ Camera (the rule that keeps every picture clean): the camera is never inside or 
 height is at least the highest surface within a ring around it plus a margin, and 16 horizontal rays keep walls at
 a distance; over roofed maps it skims just above the roofs, which are invisible from above (backface culling), so it
 still looks straight down into rooms, corridors and canyons. Motion is one C1-continuous curve in time (non-uniform
-Catmull-Rom/Hermite through time-stamped keys), the aim point likewise; the camera tracks it with no roll.
+Catmull-Rom/Hermite through time-stamped keys), the aim point likewise; the camera tracks it upright
+and rolls only to pass straight down without a flip (at most <turn> degrees per frame, checked).
 
 Timeline per model: arrive at a 3/4 hero view -> drift -> dive down to skim height -> skim across the model along a
 curve spanning its bot navigation points, looking forward and down -> rise -> travel to the next model. Start on the
@@ -26,7 +27,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from paths import MESHES as MESH, WORK  # noqa: E402
 import bpy  # noqa: E402
-from mathutils import Vector  # noqa: E402
+from mathutils import Matrix, Quaternion, Vector  # noqa: E402
 
 import utblend as ub  # noqa: E402
 from mini_fly import centripetal, crossings, gauss_smooth  # noqa: E402
@@ -35,7 +36,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 argv = sys.argv[sys.argv.index('--') + 1:]
 OUT = argv[0]
 O = dict(res='1920x1080', samples=32, step=1, still=0, save='', fps=24, exp=1.35, ut=0.1, lens=35.0, fstop=10.0,
-         clear=0.9, render=1, start=0, end=0)
+         clear=0.9, render=1, start=0, end=0, zcheck=1, turn=3.5)
 for a in argv[1:]:
     k, v = a.split('=', 1)
     O[k] = type(O[k])(v)
@@ -49,7 +50,8 @@ sc.render.engine = 'BLENDER_EEVEE'
 sc.render.resolution_x, sc.render.resolution_y = (int(x) for x in O['res'].split('x'))
 ee = sc.eevee
 for attr, val in (('taa_render_samples', O['samples']), ('use_gtao', True), ('use_shadows', True),
-                  ('use_raytracing', False), ('shadow_pool_size', '512')):
+                  ('use_raytracing', False),
+                  ('shadow_pool_size', '1024')):         # 512 overflowed ("Shadow buffer full"): shadows blinked
     if hasattr(ee, attr):
         setattr(ee, attr, val)
 sc.view_settings.view_transform = 'AgX'
@@ -124,10 +126,14 @@ for s, info, lo, hi in items:
     for o in coll.objects:
         o.location += off
     mg = max(1.5, 0.04 * max(size.x, size.y))
-    box(f'plinth_{s["key"]}', Vector((x - mg, -size.y / 2 - mg, 0)), Vector((x + size.x + mg, size.y / 2 + mg, PH)),
+    # the model's lowest floor is at PH: the plinth ends a little lower, or the two fight for every pixel (flicker).
+    # The plinth gives way, not the model, so the models and the camera's targets stay where they are.
+    top = PH if flt > 0 else PH - max(0.12, 0.002 * diag)
+    box(f'plinth_{s["key"]}', Vector((x - mg, -size.y / 2 - mg, 0)), Vector((x + size.x + mg, size.y / 2 + mg, top)),
         lacquer)
-    box(f'trim_{s["key"]}', Vector((x - mg - 0.05, -size.y / 2 - mg - 0.05, PH - 0.35)),
-        Vector((x + size.x + mg + 0.05, size.y / 2 + mg + 0.05, PH - 0.2)), brass)
+    rim = max(0.1, 0.001 * diag)                         # the trim stands out enough to stay stable from far away
+    box(f'trim_{s["key"]}', Vector((x - mg - rim, -size.y / 2 - mg - rim, top - 0.35)),
+        Vector((x + size.x + mg + rim, size.y / 2 + mg + rim, top - 0.2)), brass)
     if flt > 0:
         bpy.ops.mesh.primitive_cylinder_add(radius=max(0.3, size.x * 0.004), depth=flt + size.z * 0.1,
                                             location=(x + size.x / 2, 0, PH + (flt + size.z * 0.1) / 2))
@@ -143,7 +149,7 @@ for s, info, lo, hi in items:
     nav = json.load(open(os.path.join(WORK, s['map'], 'nav.json')))
     navw = [ub.u2b(p[:3]) + off for p in nav]
     models.append(dict(key=s['key'], map=s['map'], plate=s['plate'], song=s['song'], args=s['args'], lo=wlo, hi=whi,
-                       size=size, diag=diag, center=center, nav=navw, x0=x, x1=x + size.x, obj=obj))
+                       size=size, diag=diag, center=center, top=top, nav=navw, x0=x, x1=x + size.x, obj=obj))
     x += size.x + 2 * mg + max(25.0, 0.35 * max(size.x, size.y))
 row_len = x
 Z_HI = max(m['hi'].z for m in models) + 60
@@ -153,13 +159,16 @@ first = models[0]
 skins = ub.skins_for('Commando', 'cmdo', 'Blake')
 ch = ub.Character(os.path.join(MESH, 'Commando.npz'), skins, 'Player', os.path.join(WORK, 'cache'))
 p_xy = (first['x0'] + 0.6, first['lo'].y - 0.6)
-ch.place(p_xy, PH, math.radians(-40))
-PLAYER = Vector((p_xy[0], p_xy[1], PH))
+ch.place(p_xy, first['top'], math.radians(-40))
+PLAYER = Vector((p_xy[0], p_xy[1], first['top']))
 P_H = ch.obj.dimensions.z
 spot('PlayerSpot', PLAYER + Vector((-3, -5, 8)), PLAYER + UP * 0.9, 900, math.radians(30), shadow=False, soft=0.3)
 
 bpy.ops.mesh.primitive_plane_add(size=row_len * 8, location=(row_len / 2, 0, 0))
 bpy.context.active_object.data.materials.append(solid('Floor', (0.008, 0.0075, 0.007), 0.55))
+# the floor is kilometres wide: as a shadow caster it wrongly shadows itself, and whole pools of spot light vanish in
+# single frames. Nothing is below it, so it never needs to cast a shadow.
+bpy.context.active_object.visible_shadow = False
 world = bpy.data.worlds.new('Gallery')
 sc.world = world
 world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.022, 0.021, 0.026, 1)
@@ -361,6 +370,76 @@ pos = [p + UP * l_ for p, l_ in zip(pos, lift)]
 look = [(a_ - p).normalized() for a_, p in zip(aimp, pos)]
 look = [v_.normalized() for v_ in gauss_smooth(look, int(FPS * 0.25))]
 
+
+def level_quats(look, limit):
+    """Camera rotations along `look` without flips. An upright camera that passes straight down turns by up to 180
+    degrees within a frame. The aim is kept exactly; only the roll is bridged over a few seconds around each pass
+    (as short as `limit` degrees per frame allows), everywhere else the camera stays upright."""
+    n = len(look)
+
+    def upright(v_):
+        return (UP - v_ * v_.z).normalized() if abs(v_.z) < 1 - 1e-9 else Vector((0, 1, 0))
+    # an up vector carried along without any roll, and the roll of the upright camera against it
+    ups = [upright(look[0])]
+    for a_, b_ in zip(look, look[1:]):
+        u = a_.rotation_difference(b_) @ ups[-1]
+        ups.append((u - b_ * u.dot(b_)).normalized())
+    phi = []
+    for u, v_ in zip(ups, look):
+        w_ = upright(v_)
+        a_ = math.atan2(u.cross(w_).dot(v_), u.dot(w_))
+        phi.append(a_ if not phi else phi[-1] + (a_ - phi[-1] + math.pi) % (2 * math.pi) - math.pi)
+    pan = [math.degrees(a_.angle(b_, 0.0)) for a_, b_ in zip(look, look[1:])]
+
+    def rate(p_, f):
+        return math.hypot(math.degrees(p_[f + 1] - p_[f]), pan[f])
+
+    spans = []
+    for f in range(n - 1):
+        if rate(phi, f) > limit:
+            if spans and f - spans[-1][1] <= 3:
+                spans[-1][1] = f + 1
+            else:
+                spans.append([f, f + 1])
+    while True:
+        roll, wide = list(phi), False
+        for a, b in spans:
+            h, da, db = b - a, phi[a] - phi[max(a - 1, 0)], phi[min(b + 1, n - 1)] - phi[b]
+            for k in range(h + 1):
+                s_ = k / h
+                roll[a + k] = (phi[a] * (2 * s_ ** 3 - 3 * s_ ** 2 + 1) + da * h * (s_ ** 3 - 2 * s_ ** 2 + s_)
+                               + phi[b] * (3 * s_ ** 2 - 2 * s_ ** 3) + db * h * (s_ ** 3 - s_ ** 2))
+        for sp in spans:
+            if (sp[0] > 0 or sp[1] < n - 1) and max(rate(roll, f) for f in range(max(sp[0] - 1, 0),
+                                                                                min(sp[1] + 1, n - 1))) > limit:
+                sp[0], sp[1], wide = max(0, sp[0] - 1), min(n - 1, sp[1] + 1), True
+        if not wide:
+            break
+        merged = []
+        for a, b in sorted(spans):
+            if merged and a <= merged[-1][1] + 1:
+                merged[-1][1] = max(b, merged[-1][1])
+            else:
+                merged.append([a, b])
+        spans = merged
+    out = []
+    for v_, u, r_ in zip(look, ups, roll):
+        y_ = Quaternion(v_, r_) @ u
+        x_ = v_.cross(y_)
+        q = Matrix((x_, y_, -v_)).transposed().to_quaternion()
+        if out and out[-1].dot(q) < 0:
+            q.negate()
+        out.append(q)
+    print('TAKE roll eased over frames', [(a + 1, b + 1) for a, b in spans])
+    return out
+
+
+quats = level_quats(look, O['turn'])
+turns = [0.0] + [math.degrees(2 * math.acos(min(1.0, abs(a_.dot(b_))))) for a_, b_ in zip(quats, quats[1:])]
+bad_turn = [f + 1 for f, a_ in enumerate(turns) if a_ > O['turn'] + 0.1]
+print(f'TAKE fastest turn {max(turns):.2f} deg/frame at frame {turns.index(max(turns)) + 1}; '
+      f'over {O["turn"]} deg: {len(bad_turn)} {bad_turn[:15]}')
+
 # check every frame
 dirs26 = [Vector((x_, y_, z_)).normalized() for x_ in (-1, 0, 1) for y_ in (-1, 0, 1) for z_ in (-1, 0, 1)
           if (x_, y_, z_) != (0, 0, 0)]
@@ -370,7 +449,7 @@ for f in range(N):
         bad_cross.append(f + 1)
     if any(sc.ray_cast(dg, pos[f], v_, distance=O['clear'])[0] for v_ in dirs26):
         bad_near.append(f + 1)
-timeline['check'] = dict(frames=N, crossings=bad_cross, too_close=bad_near)
+timeline['check'] = dict(frames=N, crossings=bad_cross, too_close=bad_near, fast_turns=bad_turn)
 print(f'TAKE {T_TOTAL:.1f} s, {N} frames; crossings {len(bad_cross)} {bad_cross[:15]}; '
       f'closer than {O["clear"]} m: {len(bad_near)} {bad_near[:15]}')
 
@@ -380,17 +459,20 @@ cd.lens = O['lens']
 cam = bpy.data.objects.new('Cam', cd)
 sc.collection.objects.link(cam)
 sc.camera = cam
+cam.rotation_mode = 'QUATERNION'                         # Euler angles jump near straight down and smear the blur
 cd.dof.use_dof = True
-cd.clip_start, cd.clip_end = 0.05, row_len * 6
+# nothing is ever closer than O['clear'] (checked above); a near plane of 0.05 m leaves too little depth precision
+# for the far models and makes surfaces that are close together flicker
+cd.clip_start, cd.clip_end = 0.5 * O['clear'], row_len * 6
 for f in range(N):
     fr = f + 1
     cam.location = pos[f]
-    cam.rotation_euler = look[f].to_track_quat('-Z', 'Y').to_euler()
+    cam.rotation_quaternion = quats[f]
     dist = (aimp[f] - pos[f]).length
     cd.dof.focus_distance = max(0.5, dist)
     cd.dof.aperture_fstop = max(O['fstop'] / max(1.0, dist * 1.02), 0.002)   # "a 1 m model at f/<fstop>"
     cam.keyframe_insert('location', frame=fr)
-    cam.keyframe_insert('rotation_euler', frame=fr)
+    cam.keyframe_insert('rotation_quaternion', frame=fr)
     cd.dof.keyframe_insert('focus_distance', frame=fr)
     cd.dof.keyframe_insert('aperture_fstop', frame=fr)
 sc.frame_start, sc.frame_end, sc.render.fps = 1, N, FPS
@@ -417,6 +499,19 @@ try:
 except Exception as e:
     print('TAKE bloom skipped:', e)
 
+if O['zcheck']:
+    # surfaces in the same plane flicker: stop before hours of rendering. Overlays of the maps themselves lie 1 uu
+    # (0.02 m) or more off their wall and are only listed, like slivers between two pieces of one map surface.
+    import scene_zcheck
+    if any(h['gap'] < 0.015 and h['area'] > 0.1 for h in scene_zcheck.report(sc, gap=0.05)):
+        print('TAKE stopped: z-fighting, see ZCHECK above (zcheck=0 renders anyway)')
+        sys.stdout.flush()
+        sys.exit(1)
+
+if O['render'] and bad_turn:
+    print(f'TAKE stopped: the camera turns more than {O["turn"]} deg in one frame (turn=360 renders anyway)')
+    sys.stdout.flush()
+    sys.exit(1)
 if O['save']:
     bpy.ops.wm.save_as_mainfile(filepath=O['save'])
 if O['render']:

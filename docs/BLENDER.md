@@ -42,6 +42,8 @@ Example paths are placeholders in `config.linux.example.json` at the repo root.
 | `tools/blender/ut_mesh.py PKG.u MESH OUT.npz` (`--list`) | Python | UT99 LodMesh reader |
 | `tools/blender/ut_map.py MAP.unr OUT.json` | Python | Compiled BSP level + actors reader |
 | `tools/blender/utblend.py` | Blender | Library: map/lights/material import, `Character`, props, weapon attach, skins |
+| `tools/blender/scene_zcheck.py` | Blender | Finds z-fighting in a scene before a long render (also as a module: `scene_zcheck.report(scene)`); uses `tools/zfight.py` |
+| `tools/flicker_check.py FRAMES_DIR` | Python | Finds frames where a surface, shadow or light blinks (after a render; needs opencv-python) |
 | `tools/blender/scenes/face_set.py` | Blender | Stage builder (`build(...)`: map, lights, world, sky dome, moon/rim, AgX, glare) |
 | `tools/blender/scenes/my_house.py WORK [--preview]` | Blender | Example skit; writes `<WORK>/my_house.blend` + `timeline.json` |
 | `tools/blender/scenes/malcolm_yeehaw.py WORK [--preview]` | Blender | Malcolm's "Yeehaw!" taunt on CTF-Face (headless Linux pilot); writes `<WORK>/malcolm_yeehaw_ctfface.blend` |
@@ -123,6 +125,17 @@ camera. On an iGPU, 1280×720 at 12 samples takes 7–13 s per frame and 1920×1
     tracking his own ball.
 - A Cache map: copy `<GUID>.uxx` (look the name up in `cache.ini`) to `<Map>.unr`, then check FlagBase locations against
   the scan's `FLAGBASE` lines to confirm it's the same map version.
+- **Z-fighting:** a map or prop that stands at exactly the height of the surface below it flickers as soon as the camera
+  moves (a still hides it). Leave a gap, about 0.1 m or 0.2 % of the model's size, and more for distant views. Don't set
+  `clip_start` far below the closest distance you need, because that costs depth precision in the distance. Run
+  `blender -b X.blend -P tools/blender/scene_zcheck.py -- gap=0.05` before every long render (about half a minute for
+  nine maps; exit code 1 = something fights). It compares surfaces across objects and only counts sides the camera can
+  look at. Texture shimmer is something else, and the check doesn't find it.
+- **Flicker that isn't z-fighting:** "Shadow buffer full" in the log means shadows can vanish in single frames (raise
+  `eevee.shadow_pool_size`); a floor that is kilometres wide can shadow itself (`visible_shadow = False`); a camera
+  that tracks upright flips when it looks straight down, and Euler keys that jump by 360° smear the motion blur (key
+  quaternions). Details: `docs/MINIATURES.md`. After a render, `python tools/flicker_check.py FRAMES_DIR` names the
+  frames where something blinks (single frames only; look at them next to their neighbours).
 - Write JSON configs as **UTF-8** explicitly. Windows Python defaults to cp1252 and garbles `·` and `™`.
 - Git Bash doesn't convert `/c/...` paths containing `[` `]` (DM-Deck16][). Use `C:/...`.
 - PowerShell 7 reads `0x80000001` as a negative Int32. Use `[uint32]2147483649` for

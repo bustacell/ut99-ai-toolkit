@@ -2,16 +2,25 @@
 # UT must not hold the target map open. Example: .\Build-Map.ps1 -T3D C:\x\test.t3d -Map CTF-DDTest
 # -CustomTextures <dir>: every *.bmp in it (8-bit palettized) is imported into the map's own package (MyLevel),
 # named after the file, so the map ships as a single .unr.
+# map_check.py runs before the build (layout mistakes) and after it (z-fighting); an ERROR stops the script.
+# -NoCheck only prints the findings (experiments, film editions). Never use it for a release build.
 param([Parameter(Mandatory)][string]$T3D, [Parameter(Mandatory)][string]$Map,
       [string[]]$TexturePackages = @('Lian-X'), [string]$CustomTextures,
       # optional FORMAT= for TEXTURE IMPORT (e.g. BC7); untested which renderers use it, so the default is to
       # pass pre-dithered 8-bit BMPs (to_p8.py) that the engine keeps as P8
       [string]$CustomTextureFormat = '',
-      [string]$Bsp = 'OPTIMAL BALANCE=15 PORTALBIAS=70')
+      [string]$Bsp = 'OPTIMAL BALANCE=15 PORTALBIAS=70', [switch]$NoCheck)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '..\DDConfig.ps1')
 Import-Module (Join-Path $PSScriptRoot '..\UTDirector.psm1') -Force
 $sys = Join-Path $DDUT 'System'
+function Invoke-MapCheck([string]$File, [string]$Stage) {
+    & python (Join-Path $PSScriptRoot 'map_check.py') $File --map $Map | Out-Host
+    if ($LASTEXITCODE -eq 0) { return }
+    if (-not $NoCheck) { throw "Map check failed $Stage (see the ERROR lines above, or no output = it crashed)" }
+    Write-Warning "Map check failed $Stage; continuing because of -NoCheck"
+}
+Invoke-MapCheck (Resolve-Path -LiteralPath $T3D).Path 'before the build: nothing was built'
 # A running UT (e.g. left open by Render-Path / a demo) holds the map file: ucc then reports "Success" but cannot
 # replace the .unr, and every later step silently uses the old map. Close it, and check the file really changed.
 if (Get-UTProcess) { Stop-UT; Start-Sleep 1 }
@@ -48,3 +57,4 @@ $unr = Join-Path $DDUT "Maps\$Map.unr"
 if (-not (Test-Path -LiteralPath $unr) -or (Get-Item -LiteralPath $unr).LastWriteTime -lt $buildStart) {
     throw "ucc reported Success but $unr was not replaced (file in use?)"
 }
+Invoke-MapCheck $unr "after the build: $unr was saved, but don't release it"

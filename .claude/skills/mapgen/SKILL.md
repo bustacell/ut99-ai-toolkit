@@ -59,6 +59,11 @@ python tools\mapgen\mymap.py "$w\mymap.t3d"            # writes the .t3d and a .
 Read the build output: brush and poly counts, "Found N zones", errors. CSG reporting 0 polys for a room means the
 first brush was taken as the builder brush (emit the dummy first, as the examples do).
 
+`Build-Map.ps1` runs `map_check.py` before the build (spawns, flags, walkable routes, headroom, drops) and after it
+(z-fighting). Fix every ERROR in the generator and read every WARN; never release a map built with `-NoCheck`. Non-solid
+brushes and sheets are never cut against each other: keep their faces in different planes, at least 1 uu apart
+(`docs/MAPGEN.md`, "Map check"). While designing, run `python tools\mapgen\map_check.py "$w\mymap.t3d" --map CTF-MyMap`.
+
 ## 4. Check: screenshots, bots, frame rate
 
 ```powershell

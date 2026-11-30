@@ -85,14 +85,23 @@ def ceiling_light(x, y, z, w=256, h=96, bright=170, hue=36, sat=215, radius=30):
     m.light((x, y, z - 110), bright=bright, hue=hue, sat=sat, radius=radius)
 
 
-def wainscot_box(x0, y0, x1, y1, h=224, d=16):
-    """Two-tone wall: tech panels up to h with a trim band on top, along the four walls of a box room."""
-    for a, b in (((x0, y0, 0), (x1, y0 + d, h)), ((x0, y1 - d, 0), (x1, y1, h)),
-                 ((x0, y0, 0), (x0 + d, y1, h)), ((x1 - d, y0, 0), (x1, y1, h))):
-        m.box("CSG_Add", a, b, {"all": Tex("DDF_WallTech", flags=HS, vtop=h, scale=0.4375), "top": Tex(TRIM)})
-    for a, b in (((x0, y0, h), (x1, y0 + d + 8, h + 32)), ((x0, y1 - d - 8, h), (x1, y1, h + 32)),
-                 ((x0, y0, h), (x0 + d + 8, y1, h + 32)), ((x1 - d - 8, y0, h), (x1, y1, h + 32))):
-        m.box("CSG_Add", a, b, {"all": Tex(TRIM, vtop=h + 32, fitv=32), "bottom": Tex(TRIM), "top": Tex(TRIM)})
+def wainscot_box(x0, y0, x1, y1, h=224, d=16, door_x=None, doors=()):
+    """Two-tone wall: tech panels up to h with a trim band on top, along the four walls of a box room.
+    doors: (y0, y1) openings in the wall at x = door_x that stay free (a panel across them blocks the room)."""
+    def strips(depth):
+        yield (x0, y0), (x1, y0 + depth)
+        yield (x0, y1 - depth), (x1, y1)
+        for wx, xa, xb in ((x0, x0, x0 + depth), (x1, x1 - depth, x1)):
+            y = y0
+            for da, db in sorted(doors) if wx == door_x else ():
+                yield (xa, y), (xb, da)
+                y = db
+            yield (xa, y), (xb, y1)
+
+    for a, b in strips(d):
+        m.box("CSG_Add", (*a, 0), (*b, h), {"all": Tex("DDF_WallTech", flags=HS, vtop=h, scale=0.4375), "top": Tex(TRIM)})
+    for a, b in strips(d + 8):
+        m.box("CSG_Add", (*a, h), (*b, h + 32), {"all": Tex(TRIM, vtop=h + 32, fitv=32), "bottom": Tex(TRIM), "top": Tex(TRIM)})
 
 
 def portal(axis_x, y0, y1, h, inward, depth=24):
@@ -253,7 +262,8 @@ def side(s):
     x0, x1 = xr(BX0, BX1)
     m.box("CSG_Subtract", (x0, -BY, 0), (x1, BY, BH), {"bottom": FLOOR, "top": CEIL, "all": WALL})
     chamfer_room(x0, -BY, x1, BY, 0, BH, c=128, cf=0)
-    wainscot_box(x0, -BY, x1, BY)
+    wainscot_box(x0, -BY, x1, BY, door_x=s * BX0,
+                 doors=((-SIDE_Y1, -SIDE_Y0), (-MAIN_Y, MAIN_Y), (SIDE_Y0, SIDE_Y1)))
     regions.append(("rect", (x0 + 60, -BY + 60, x1 - 60, BY - 60), 0))
     # team light band around the room at 520
     for a, b in (((x0, -BY, 500), (x1, -BY + 12, 548)), ((x0, BY - 12, 500), (x1, BY, 548)),
