@@ -96,7 +96,16 @@ python tools\blender\ut_map.py <UT>\Maps\CTF-MyMap.unr geo.json
 python tools\mapgen\cam_check.py geo.json path.json --margin 64           # every frame: near, cross, view, inside
 python tools\mapgen\cam_path.py spec.json out\ --geo geo.json             # keys -> checked 60 fps frames + ddpath keys
 .\tools\mapgen\Render-Path.ps1 -Demo <empty-map demo> -Keys out\shot.ddpath.txt -Seconds 12.5 -Output shot.mp4
+# a whole map in one cinematic take in the running game (sky, lava and flags move): the best-known routes, high,
+# smooth, opening and closing reveals; --style cover flies every route instead
+python tools\mapgen\flythrough.py DM-HyperBlast out\hb                    # route + checked keys + route.png
+.\tools\mapgen\Render-Flythrough.ps1 -Plan out\hb -Output out\hb\flight.mp4 -Record -Grade -Scope   # live + OBS; needs DDFly.u
 ```
+`-Record` flies live and records with OBS, so wall-clock animations (glowing pickups, star skies) run at their real
+speed; frame by frame (`-Shutter`) plays them many times too fast.
+Show a rough preview (`-Fps 24 -Width 960 -Height 540`) and `route.png` before the full capture; an HD texture
+pack (`-Textures`, `-Quality max`) is the biggest single gain in picture quality (docs/MAPGEN.md, "A whole map in
+one take").
 A camera must never clip, graze or cross any surface, translucent sheets included. Smooth matters too: keep pans
 under ~60 deg/s, use `"look": "dir"` when targets lie on different sides of the camera, brake for corners
 (`max_turn`) and end long moves at speed (`docs/MAPGEN.md`, "Flythrough cameras" and "Smooth, not only clear").

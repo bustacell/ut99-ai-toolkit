@@ -26,6 +26,12 @@ python mini_takefilm.py draft                              # 1080p, works mid-re
 python ..\..\flicker_check.py <frames folder>              # after the render: blinking shadows, lights, surfaces
 python mini_takefilm.py master --name miniatures_v2        # 4K + 1080p, -14 LUFS; --name keeps an older film
 python mini_thumbs.py --name miniatures_v2                 # 3 thumbnails (frame numbers are film-specific)
+# the vertical Short (section 6), from the same gallery:
+& $blender -b -P mini_take.py -- out\x render=0 save=take.blend                       # the gallery, no render
+& $blender -b take.blend -P mini_short.py -- save=short.blend                         # camera + checks only
+& $blender -b take.blend -P mini_short.py -- render=1 out=D:\short\frames res=50 samples=8   # rough preview
+& $blender -b take.blend -P mini_short.py -- render=1 out=D:\short\final                    # 1080x1920, ~2 h
+python mini_shortfilm.py D:\short\final miniatures_short.mp4                         # type + music, -14 LUFS
 ```
 
 `plan.json` is the lineup: per exhibit the map, its song, and the camera values for the single-exhibit scenes
@@ -123,7 +129,8 @@ The nav-graph tools stay in the folder as reference (nav extraction and line-of-
   full-quality stills at the risky moments (dives, the largest models, the finale). Three such rounds fixed
   darkness, close passes, a camera aimed at the floor and a flat finale before the 21 h render started.
 - **Review after the long render:** decode every PNG, run `tools\flicker_check.py` on the whole take, and look at the
-  worst frames next to their neighbours. It only finds faults of a single frame; after a re-render, also compare the
+  worst frames next to their neighbours, by area and by spot: a trim flashing through a far plinth covered 0.3 % of
+  the picture (below any sensible area limit) but 95 % of its 20 px square. It only finds faults of a single frame; after a re-render, also compare the
   new frames with the old ones wherever the camera is the same (that shows lights and shadows that are missing for
   longer). Single bad frames can be rendered again from the saved `.blend` (`save=x.blend`) and replaced: keep the
   originals and run the check on that range again. Render hours need free space on the system drive too: the Windows
@@ -131,3 +138,28 @@ The nav-graph tools stay in the folder as reference (nav extraction and line-of-
 - Test clips (`testclip.py`) clear stale PNGs first: leftover frames from a longer run made clips too long.
 - Write Windows paths in Python as raw strings: `'C:\Windows\Fonts\bahnschrift.ttf'` contains `\b` (a backspace).
 - `config.json` for extract_assets: use forward slashes, or JSON escaping breaks on backslashes.
+
+## 6. The vertical Short (9:16)
+
+A Short is rendered natively at 1080x1920 from the film's gallery (`mini_short.py`), not cropped out of the 16:9
+film: a crop keeps a third of the width and the models were framed for the wide picture.
+- **Idea that works:** "This is you." The player figure on the first plinth waves at the lens (UT sequence `Wave`),
+  then one continuous pull-back passes every model, smallest first, each with its name and longest side in metres
+  (`span` of `take_timeline.json`, 1 m = 50 UU), and ends on the whole row. The size of the step from the 1.8 m figure
+  to a 45 m map is the hook; the camera looks back at the models from beside and above the row, so it never looks
+  straight down and never needs a roll.
+- **Framing in a tall picture:** each key view fits the model into the picture by width and height (`fit()`), aims
+  above its centre so the name has dark space on top, and the type stays inside the area the Shorts / Reels / TikTok
+  buttons leave free (x 40-900, y 200-1380). The last view looks along the row, so it runs up the picture.
+- **A tall picture shows far more floor:** where the floor ended, the grey background appeared as a band. The Short's
+  copy fades the floor into near-black by distance from the row and by viewing angle, and the background seen by the
+  camera has the same colour (the models are still lit by the old one).
+- **Timing on the music:** one model per musical phrase. "Foregone" has 8-beat phrases of 2.856 s (168 bpm; the IT
+  file's speed/tempo and an onset analysis agree) and two drops exactly 8 phrases apart, so with nine models the
+  first drop lands on the first model and the second on the last. The camera holds 1.28 s and glides 1.58 s.
+- **Keep the near plane growing with the distance** (`clip_start` keyed, 3 % of the distance): with the take's fixed
+  0.45 m, the brass trim 0.2 m below a plinth top flashed through it in single frames from 2.7 km away.
+- **A copied or moved `.blend` loses its MeshCache** (the path is relative): the figure shows the first pose of the
+  file, without any error. `mini_short.py` repairs the path from `WORK\cache` and stops when the wave doesn't move.
+- **Cost:** about 8.5 s per frame for 822 frames at 32 samples, about 2 h with one worker. A rough preview at half
+  size and 8 samples takes about 16 minutes: check it with `flicker_check.py` (spots too) before the long render.

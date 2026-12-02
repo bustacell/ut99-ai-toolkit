@@ -395,6 +395,12 @@ python tools\mapgen\cam_path.py spec.json out\ --geo geo.json     # keys -> 60 f
 - **Do not capture a path live** in an empty-map demo: the camera clock follows the demo clock, which an empty demo
   advances in jumps, so the shot moves in bursts (~20 frames moving, ~20 frozen). `Render-Path.ps1` pauses the demo
   and renders every frame at its exact time (`ddpath render`), ~8 frames/s at 1080p. Static scenes only.
+- **"render done" in the log means the last shot was requested, not written.** `Render-Path.ps1` closes the game only
+  when every expected screenshot ends with its PNG end chunk (`tools\FrameGate.psm1`), then checks count and size
+  (`-Width`/`-Height`, else all like the first), decodes every frame and encodes through `<name>.partial.mp4`, which
+  replaces the output only when its frame count and a full decode check out. Any problem stops it with the frame
+  named, and the screenshots stay in `System\Screenshots`. `-KeepFrames` stores a key of the inputs with the frames;
+  `-Reuse` then makes the video from them without the game while demo, keys, length, fps and size are unchanged.
 - Screenshots larger than the desktop crash the D3D11 renderer in `ReadPixels` (3840x2160 and 2560x1440 on a
   1920x1080 desktop): render at the desktop size and upscale.
 - `Shoot-Map.ps1` and other scripts that build console commands with numbers must format them with the invariant
@@ -427,6 +433,94 @@ a pan above ~60 deg/s reads as a whip, and a step in acceleration (a speed limit
   last seconds barely moving, and viewers read that as a frozen picture.
 - Check a ceiling or floor emblem's orientation on a rendered frame against the source image before the long render;
   the view from the opposite side of the axis shows it turned by 180 deg.
+
+### A whole map in one take, in the running game
+
+```
+python tools\mapgen\flythrough.py DM-HyperBlast out\hb                       # route, frames, keys, route.png
+.\tools\Build-DDFly.ps1                                                       # once (UT closed): DDFly.u
+$hd = @{ Textures = 'D:\hdtextures\Textures'; Quality = 'max' }               # optional: an HD texture pack
+.\tools\mapgen\Render-Flythrough.ps1 -Plan out\hb -Output out\hb\hyperblast.mp4 -Record -Grade -Scope @hd       # live, OBS, 1080p60
+.\tools\mapgen\Render-Flythrough.ps1 -Plan out\hb -Output out\hb\frames.mp4 -Shutter 4 -Grade -Scope @hd        # frame by frame
+```
+
+**Live (`-Record`, the default choice) or frame by frame.** The engine animates some textures by the WALL CLOCK, not
+the game clock: glowing pickup bases, star skies that streak past, animated panels. Frame by frame (each frame takes
+60-150 ms of real time to draw and save) they play 5-10x too fast; the game clock itself was exact to 2 ms, so the
+timing check could not see it. Test: hold the camera still and capture at 60 and at 15 fps; a game-clock animation
+moves 4x further per frame at 15 fps, the star sky was a new random pattern in every frame at both. `-Record` flies
+the path live at the map's own speed, like a spectator in ghost mode, and records with OBS (the Demo Director
+profile): everything animates as in play. The game is capped at 120 fps (`FPSLimit`), so the 60 fps recorder takes
+every second frame (uncapped at ~130 fps it picks frames at uneven game times: judder); `-Realtime` alone measures
+the frame times first (`<output>.realtime.json`: an integrated GPU held 117-128 fps at 1080p with an HD pack and
+MSAA, no frame over 9 ms). The game shows the first view for OBS to hook into the new window (the capture check
+retries, as OBS needs a few seconds), then a black screen, then flies: the video is cut at the first picture after
+the black (`blackdetect`), for exactly the flight's length. Frame by frame (`-Shutter` motion blur) stays for maps
+without wall-clock animations.
+
+Two styles. **`--style cinematic`** (default) is a film shot: the best-known routes, high where the rooms allow,
+smooth. **`--style cover`** flies every route once, low (a full survey; it doubles dead ends and turns a lot).
+
+- **Cinematic: which routes.** Every link gets the number of shortest ways between all pairs of points that run
+  through it (pickups and player starts count more, big rooms too); the busiest links up to `--keep` (0.8) of the
+  network's length stay. The camera flies them as ONE line: no link twice, no junction turn sharper than 100 deg,
+  both ends preferably in big rooms (an exhaustive search; the main network is small). Covering every main link by an
+  Euler tour flew a third twice and each doubling was a U-turn the turn limit crawled through (5 uu/s, 4 minutes).
+- **Cinematic: lanes.** In corridors the route first moves to the middle (level rays left and right of the direction
+  of travel; where both meet a wall within 700 uu the point moves half the difference across; the shifts eased over
+  400 uu). Then graded smoothing: a ladder of ever less smoothed curves, from `--smooth` uu (500) down to the route
+  itself; each point takes the smoothest rung clear of the walls, the rung number spread and blurred along the path.
+  Falling back to the raw route at once near a wall copied its kinks: side steps in curved corridors. A free fairing
+  pass (points pulled to their neighbours' middle) shrank the whole flight like a rubber band; bounded to 80 uu it
+  disturbed the speed profile instead: left out. Wall-distance fixes on the capture keys spread over a bell curve of
+  +-2.5 keys (four keys pushed alone jolted the speed).
+- **Cinematic: roll.** The camera leans into turns (roll = 0.25 x turn rate at cruise speed, at most `--bank` 6 deg,
+  smoothed); `--barrel-roll 1` turns it once round its axis (2000 uu, eased) in the longest high open stretch.
+- **Cinematic: smooth.** The gaze: in
+  tight places along the camera's own (smooth) path, like a dolly; in open rooms at the farthest visible route point
+  ahead; at a bend where the view along the path ends within 400 uu, at the route ahead. A gaze aimed at route points
+  and then smoothed lags in bends and stares at walls; a gaze pulled back to the raw aim jitters. Turns are limited to
+  30 deg/s, margin to walls 40 uu (24 let it pass pillars at arm's length).
+- **Cinematic: bookends.** It opens looking back at its start and turns forward, and closes by turning round to
+  look back down at the map while it rises (as far as the headroom allows) and slows to a stop. Each turn happens
+  WHOLE inside the first / last open stretch of the flight (openness = the 25th percentile of 12 level rays): a half
+  turn in a corridor passes its wall at arm's length, and a turn paced by openness paused at ~120 deg through a
+  corridor and stared sideways into it. No open stretch long enough at the start: no opening turn. The flight ends
+  in a tight room but a long open stretch lies within its last 30 %: the flight is cut there. The turn goes round on
+  the side with the longer view. Looking back, the pitch stays below -24 deg: a backwards look over an open deck
+  otherwise shows only the empty sky. A gaze correction applied afterwards wherever a wall came close made the gaze
+  jerky and the turn limit slowed the whole flight to a crawl: fix the cause (where the turn happens), not the frame.
+- **Film look** (`Render-Flythrough.ps1`): `-Shutter N` captures N frames per output frame and averages the first
+  half of each group (180 deg shutter, motion blur like a film camera; N x the capture time and frames, which must be
+  whole groups or the mix makes one frame too many); `-Grade` a soft S-curve, a little more colour, vignette, fine
+  grain; `-Scope` 2.39:1 bars. `-Textures DIR` puts a texture folder (an HD pack) before the game's own in the
+  capture's ini only; `-Quality max` the D3D11 renderer's best settings. An HD pack sharpens far more than the
+  renderer settings do (most packs bring no bump maps, so bump/parallax mapping has nothing to show). Credit the pack's
+  authors in the video description.
+
+- **Cover: every route:** the map's navigation points are the corners of its routes. Two points are linked when a drone can
+  fly straight between them at its height with clearance (less clearance for short links: doorways, stairs). Of
+  those links only the natural ones stay: a link is dropped when a point that BOTH ends can fly to lies closer to each
+  of them. Counting points behind a wall cut corridors and turned every loop into dead ends (half the flight flown
+  twice). The tour flies every link at least once: odd junctions are paired along shortest ways, then one Euler
+  circuit from a player start. Side branches shorter than `--spur` (a pickup beside the corridor) are seen in
+  passing; flying into each and back doubled it and added a U-turn.
+- **Height:** `--low` above the floor; in big rooms (high ceiling, open on most sides) the drone climbs for an
+  overview, but only where every link from that point still has room at the new height.
+- **Check the path the game flies,** not the planned frames: the capture interpolates the keys (one every `--kdt`
+  s) with a Catmull-Rom, which strays ~20 uu from the plan in sharp turns, enough to cut an inside corner in a narrow
+  corridor. The planner rebuilds exactly that curve, checks every frame (distance, nothing crossed), and pushes the
+  keys on both sides of a failing spot outwards (their times stay; adding keys shifted the timing and the spot
+  moved along).
+- **Doors:** movers are not in the level geometry the path is checked against, and a spectator opens no door. The
+  capture opens doors and freezes them open (lifts keep running).
+- **At the map's own speed:** `DDFly.DDFlyConsole` (own ini, own log; the normal game and Demo Director are not
+  touched) sets each frame's exact view, runs the game clock towards that frame's time in small ticks and holds it
+  almost still while the screenshot is taken, so sky, lava, flags and animated meshes move as in play. The log has
+  every frame's game time next to its target; `<output>.timing.json` reports the RMS and maximum error, and a frame
+  more than one output frame off fails the run. Hardcore maps run at 1.1: that speed is kept.
+- **Frames:** `Render-Flythrough.ps1` closes the game only when every frame is complete (`tools\FrameGate.psm1`);
+  the video is verified before it replaces anything; `-KeepFrames` / `-Reuse` skip the game for unchanged inputs.
 
 ## Open
 

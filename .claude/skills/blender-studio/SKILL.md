@@ -21,7 +21,8 @@ Pick the right reference before you start; each has its own workflow and its own
 - **Hologram showcase** (several maps as glowing holograms, one of the user's combos replayed in each, then a flash
   of the real footage): `docs/HOLOGRAM.md`, `tools/hologram/`.
 - **Miniatures** (stock maps as museum models, one camera through the gallery without a cut): `docs/MINIATURES.md`,
-  `tools/blender/miniatures/`.
+  `tools/blender/miniatures/`. Its vertical Short ("This is you." and a pull-back past every map, to scale, on the
+  beat): `mini_short.py` + `mini_shortfilm.py`, `docs/MINIATURES.md` section 6.
 - **An animated short where a UT character holds, pushes or touches props:** `docs/THE-CLEANER.md`,
   `tools/blender/cleaner/`. Read its sections 3-4 before animating any hands.
 - **Bot portraits, yearbook pages, 9:16 Shorts:** `docs/BOT-YEARBOOK-FINDINGS.md`, `docs/BOT-YEARBOOK-SHORTS.md`.
@@ -110,6 +111,15 @@ Conventions you will need (details in `docs/BLENDER.md` section 3):
   shots rather than re-rendering everything.
 - Publishing help only if asked: 3 thumbnails from real frames of the film, a title, a description and tags. Don't
   upload anything yourself.
+- A film over many maps can carry each map's own music: `python tools\map_music.py plan.json --out mix.wav` (plan:
+  fps, total frames, each map's first frame; songs come from the extracted maps). Give the mix to the finishing step
+  (`--mix`) and use the cue sheet for the description's music credits.
+- Before handing over an upload: `python tools\youtube_delivery.py <film> --out <folder> [--mix <film.wav>]
+  --listing <kit.txt> --thumbs a.jpg b.jpg c.jpg` makes the upload file and checks what YouTube would reject or hide:
+  loudness and peak of the encoded AAC (re-encoded lower when the peak goes above -1 dBTP), frame count, full decode,
+  fast start, title / description / tag limits, chapter lines (00:00 first, at least 3, each at least 10 s, or YouTube
+  shows none), thumbnail size. `--check-listing kit.txt` checks only the text. Films piped from RGB frames carry no
+  colour tags: the report says so; `--rematrix` converts them to BT.709 (a full encode).
 
 ## Key traps (all solved, don't rediscover them)
 

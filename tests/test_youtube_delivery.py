@@ -1,0 +1,109 @@
+"""YouTube delivery: the text checks (no media) and one small end-to-end delivery (needs FFmpeg, skipped without)."""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+
+from helpers import TOOLS, run, tempdir
+
+sys.path.insert(0, TOOLS)
+import youtube_delivery as Y  # noqa: E402
+
+KIT = """TITLE
+A Film About Maps
+
+Alternatives:
+- Another title
+
+DESCRIPTION
+Nine maps in one take.
+
+{chapters}
+
+Made with the toolkit.
+
+TAGS
+UT99, Unreal Tournament, map flythrough
+
+THUMBNAILS (1280x720, the 4K ones beside them)
+1. thumb1.jpg   a note, with commas, that must not count as a tag
+"""
+
+
+class Listing(unittest.TestCase):
+    def write(self, chapters='00:00 Intro\n00:12 Fractal\n00:30 Face', **swap):
+        p = os.path.join(tempdir(self), 'kit.txt')
+        text = KIT.format(chapters=chapters)
+        for a, b in swap.items():
+            text = text.replace(a.replace('_', ' '), b)
+        with open(p, 'w', encoding='utf-8') as f:
+            f.write(text)
+        return p
+
+    def test_good_kit_passes(self):
+        info, p = Y.check_listing(self.write(), duration=60)
+        self.assertEqual(p, [])
+        self.assertEqual((info['title'], info['tags'], info['chapters']), ('A Film About Maps', 3, 3))
+
+    def test_a_heading_with_a_note_ends_the_tags(self):
+        self.assertIn('THUMBNAILS', Y.read_listing(self.write()))
+        self.assertEqual(Y.check_listing(self.write())[0]['tags'], 3)
+
+    def test_short_first_chapter_is_caught(self):
+        p = Y.check_listing(self.write('00:00 Intro\n00:07 Fractal\n00:30 Face'), duration=60)[1]
+        self.assertTrue(any('"Intro" lasts 7 s' in x for x in p), p)
+
+    def test_chapter_rules(self):
+        self.assertTrue(any('00:00' in x for x in Y.check_chapters([(5, 'a'), (20, 'b'), (40, 'c')])))
+        self.assertTrue(any('at least 3' in x for x in Y.check_chapters([(0, 'a'), (20, 'b')])))
+        self.assertTrue(any('"c" lasts 5 s' in x for x in Y.check_chapters([(0, 'a'), (20, 'b'), (40, 'c')], 45)))
+        self.assertEqual(Y.check_chapters([]), [])
+        self.assertEqual(Y.chapters_in('1:02:03 Finale\nnot 1:2 a chapter'), [(3723, 'Finale')])
+
+    def test_youtube_counts_tags_with_quotes_and_commas(self):
+        tags = ', '.join(f'tag number {i:03d}' for i in range(40))      # 40 x (14 + 2 quotes) + 39 commas
+        p = Y.check_listing(self.write(**{'UT99, Unreal Tournament, map flythrough': tags}))[1]
+        self.assertTrue(any('679 characters' in x and 'first 29 of 40' in x for x in p), p)
+
+    def test_angle_brackets_and_long_title(self):
+        p = Y.check_listing(self.write(**{'Nine maps in one take.': 'a <b> c', 'A Film About Maps': 'x' * 101}))[1]
+        self.assertTrue(any('< or >' in x for x in p), p)
+        self.assertTrue(any('101 characters' in x for x in p), p)
+
+
+@unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'FFmpeg not installed')
+class Delivery(unittest.TestCase):
+    def test_small_film_is_delivered_and_verified(self):
+        d = tempdir(self)
+        master = os.path.join(d, 'film.mp4')
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24:d=4', '-f', 'lavfi',
+                        '-i', 'sine=frequency=440:sample_rate=48000:duration=4', '-c:v', 'libx264', '-pix_fmt',
+                        'yuv420p', '-c:a', 'aac', '-shortest', master], check=True)
+        out = os.path.join(d, 'up')
+        r = run([os.path.join(TOOLS, 'youtube_delivery.py'), master, '--out', out, '--thumb-times', '1,2,3'])
+        self.assertTrue(os.path.exists(os.path.join(out, 'verification.json')), r.stdout + r.stderr)
+        with open(os.path.join(out, 'verification.json'), encoding='utf-8') as f:
+            rep = json.load(f)
+        self.assertEqual(rep['result'], 'passed', r.stdout + r.stderr)
+        self.assertEqual(rep['picture']['frames'], 96)
+        self.assertLessEqual(rep['audio']['true_peak_dbtp'], -1.0)
+        self.assertTrue(rep['fast_start'])
+        self.assertEqual([t['size'] for t in rep['thumbnails']], [[1280, 720]] * 3)   # frames scaled to 1280 wide
+        self.assertTrue(os.path.exists(os.path.join(out, 'film_youtube.mp4')))
+        # a thumbnail that is too small fails the run, and the upload stays a partial file
+        small = os.path.join(d, 'small.jpg')
+        subprocess.run(['ffmpeg', '-v', 'error', '-i', master, '-frames:v', '1', small], check=True)
+        out2 = os.path.join(d, 'up2')
+        run([os.path.join(TOOLS, 'youtube_delivery.py'), master, '--out', out2, '--thumbs', small])
+        with open(os.path.join(out2, 'verification.json'), encoding='utf-8') as f:
+            rep = json.load(f)
+        self.assertEqual(rep['result'], 'failed')
+        self.assertTrue(any('at least 1280x720' in p for p in rep['problems']), rep['problems'])
+        self.assertTrue(os.path.exists(os.path.join(out2, 'film_youtube.partial.mp4')))
+        self.assertFalse(os.path.exists(os.path.join(out2, 'film_youtube.mp4')))
+
+
+if __name__ == '__main__':
+    unittest.main()

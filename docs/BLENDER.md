@@ -43,7 +43,9 @@ Example paths are placeholders in `config.linux.example.json` at the repo root.
 | `tools/blender/ut_map.py MAP.unr OUT.json` | Python | Compiled BSP level + actors reader |
 | `tools/blender/utblend.py` | Blender | Library: map/lights/material import, `Character`, props, weapon attach, skins |
 | `tools/blender/scene_zcheck.py` | Blender | Finds z-fighting in a scene before a long render (also as a module: `scene_zcheck.report(scene)`); uses `tools/zfight.py` |
-| `tools/flicker_check.py FRAMES_DIR` | Python | Finds frames where a surface, shadow or light blinks (after a render; needs opencv-python) |
+| `tools/map_music.py PLAN.json --out MIX.wav` | Python | Each map's own soundtrack (its LevelInfo Song) under its frames of an edit: frame-exact 48 kHz mix, crossfades at the cuts, a song shared by consecutive maps runs on; cue sheet (JSON + CSV) with song and offset per map |
+| `tools/youtube_delivery.py FILM --out DIR` | Python | Upload file + `verification.json`: -14 LUFS from the mix, AAC peak under -1 dBTP, frames, decode, fast start; checks title, tags, description chapters and thumbnails against YouTube's limits (`--check-listing` for the text only, `--rematrix` for BT.709) |
+| `tools/flicker_check.py FRAMES_DIR` | Python | Finds frames where a surface, shadow or light blinks, over the whole picture and in small spots (after a render; any aspect; needs opencv-python) |
 | `tools/blender/scenes/face_set.py` | Blender | Stage builder (`build(...)`: map, lights, world, sky dome, moon/rim, AgX, glare) |
 | `tools/blender/scenes/my_house.py WORK [--preview]` | Blender | Example skit; writes `<WORK>/my_house.blend` + `timeline.json` |
 | `tools/blender/scenes/malcolm_yeehaw.py WORK [--preview]` | Blender | Malcolm's "Yeehaw!" taunt on CTF-Face (headless Linux pilot); writes `<WORK>/malcolm_yeehaw_ctfface.blend` |
@@ -135,7 +137,23 @@ camera. On an iGPU, 1280×720 at 12 samples takes 7–13 s per frame and 1920×1
   `eevee.shadow_pool_size`); a floor that is kilometres wide can shadow itself (`visible_shadow = False`); a camera
   that tracks upright flips when it looks straight down, and Euler keys that jump by 360° smear the motion blur (key
   quaternions). Details: `docs/MINIATURES.md`. After a render, `python tools/flicker_check.py FRAMES_DIR` names the
-  frames where something blinks (single frames only; look at them next to their neighbours).
+  frames where something blinks (single frames only; look at them next to their neighbours). Read its **spot** score
+  too: a small patch can be plainly visible at 0.3 % of the picture.
+- **A camera that pulls back over kilometres needs a growing near plane.** Depth precision falls with the square of
+  the distance and rises with `clip_start`: at 2.7 km a fixed 0.45 m leaves about 1 m, and a surface 0.2 m below
+  another flashes through it. Key `clip_start` per frame (a few % of the viewing distance, as long as nothing comes
+  closer).
+- **A copied or moved `.blend` loses a character's animation silently.** The MeshCache path is stored relative to the
+  `.blend`; when it no longer resolves, the mesh shows the first frame of the file (for Commando a hunched pose) and
+  nothing reports an error. Set `modifiers['UTAnim'].filepath` to an absolute path after copying, and check that two
+  frames differ before a long render.
+- **Movie textures that freeze or never start:** don't delay a clip with a negative `image_user.frame_offset`. With
+  `use_cyclic = False` (seen in Blender 5.2) the frame number is held at the clip's length *before* the offset is added.
+  A 225-frame clip delayed by 121 frames stops at its frame 104; if the delay is longer than the clip, it never moves.
+  Cut the clip to the shot's own timeline instead and leave the offset at 0: FFmpeg
+  `tpad=start_mode=clone:start_duration=SECONDS` holds the first frame until the clip should start. Add
+  `stop_mode=clone:stop_duration=SECONDS` and trim it to the length of the shot. Then check that consecutive frames
+  really change while the clip is on screen: a still doesn't show the freeze.
 - Write JSON configs as **UTF-8** explicitly. Windows Python defaults to cp1252 and garbles `·` and `™`.
 - Git Bash doesn't convert `/c/...` paths containing `[` `]` (DM-Deck16][). Use `C:/...`.
 - PowerShell 7 reads `0x80000001` as a negative Int32. Use `[uint32]2147483649` for

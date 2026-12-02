@@ -85,5 +85,54 @@ try {
     Check 'identical same-size copies stay one plain ID' ((Get-DDDemoId (Join-Path $A 'copy.dem')) -eq 'copy')
 } finally { Remove-Item Env:DD_CONFIG -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $w -Recurse -Force }
 
+# 4. frame gate (FrameGate.psm1): the game is closed and the video made only from a complete, uniform frame set
+Import-Module (Join-Path $repo 'tools/FrameGate.psm1') -Force
+$w = Join-Path ([IO.Path]::GetTempPath()) ("ut99kit-frames-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Force $w | Out-Null
+try {
+    $png42 = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAFElEQVR4nGPkEpFjgAEmOIuBgQEABdoAQHzB3uAAAAAASUVORK5CYII=')
+    $png24 = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAIAAAAECAIAAAArjXluAAAAFElEQVR4nGPkEpFjYGBgYgADVAoABpAARP+TZxYAAAAASUVORK5CYII=')
+    function Shot([int]$n, [byte[]]$b) { $p = Join-Path $w ('Shot{0:D5}.png' -f $n); [IO.File]::WriteAllBytes($p, $b); $p }
+    [void](Shot 3 $png42)                                     # an old screenshot from before the run
+    $before = @{ 'Shot00003.png' = 1 }
+    $s4 = Shot 4 $png42; [void](Shot 5 $png42)
+    $cut = Shot 6 ($png42[0..($png42.Length - 5)])            # still being written: no end chunk yet
+    Check 'PNG with its end chunk is complete' (Test-PngComplete $s4)
+    Check 'PNG without the last bytes is not complete' (-not (Test-PngComplete $cut))
+    $sz = Get-PngSize $s4
+    Check 'size read from the PNG header' ($sz.Width -eq 4 -and $sz.Height -eq 2)
+    $big = [byte[]]$png42.Clone(); $big[18] = 0x07; $big[19] = 0x80; $big[22] = 0x04; $big[23] = 0x38   # 1920 x 1080
+    $bp = Join-Path $w 'big.png'; [IO.File]::WriteAllBytes($bp, $big)
+    $sz = Get-PngSize $bp
+    Check 'sizes over 255 are read whole (1920x1080)' ($sz.Width -eq 1920 -and $sz.Height -eq 1080) "$($sz.Width)x$($sz.Height)"
+    Remove-Item -LiteralPath $bp
+    $err = try { [void](Wait-FrameSet -Dir $w -Expected 3 -Before $before -TimeoutSec 1 -PollMs 100); '' } catch { $_.Exception.Message }
+    Check 'an unfinished last frame times out with its name' ($err -like '*3 of 3*unfinished: Shot00006.png*') $err
+    [IO.File]::WriteAllBytes($cut, $png42)                    # the last bytes arrive
+    $set = Wait-FrameSet -Dir $w -Expected 3 -Before $before -TimeoutSec 2 -PollMs 100
+    Check 'complete set comes back in order, old shots left out' (($set.Name -join ',') -eq 'Shot00004.png,Shot00005.png,Shot00006.png') ($set.Name -join ',')
+    Check 'good set has no problems' (-not (Test-FrameSet $set 3 4 2))
+    Check 'a missing frame is reported' ((Test-FrameSet $set 4) -contains 'expected 4 frames, found 3')
+    [void](Shot 7 $png24)
+    $set = Get-NewFrames $w $before
+    $p = Test-FrameSet $set 4
+    Check 'a frame of another size is named' ($p.Count -eq 1 -and $p[0] -like 'frame 3 (Shot00007.png): 2x4, the first frame is 4x2') ($p -join ' | ')
+    Check 'the expected size is enforced' ((Test-FrameSet $set 4 4 2).Count -eq 1)
+    $err = try { [void](Wait-FrameSet -Dir $w -Expected 3 -Before $before -TimeoutSec 1); '' } catch { $_.Exception.Message }
+    Check 'more frames than expected stop the wait' ($err -like 'FRAMES: 4 new screenshots, expected 3*') $err
+
+    # kept frames are reused only for the same inputs and only when still complete
+    $fd = Join-Path $w 'shot_frames'; New-Item -ItemType Directory $fd | Out-Null
+    0..2 | ForEach-Object { [IO.File]::WriteAllBytes((Join-Path $fd ('f_{0:D5}.png' -f $_)), $png42) }
+    $k1 = Get-RenderKey @{ keys = "a`nb"; seconds = 1.5; fps = 24 }
+    Check 'render key ignores the order of the inputs' ($k1 -eq (Get-RenderKey @{ fps = 24; seconds = 1.5; keys = "a`nb" }))
+    Check 'no key file: no reuse' ((Test-FrameReuse $fd $k1 3) -eq 'no kept frames')
+    [IO.File]::WriteAllText((Join-Path $fd 'render.key.txt'), $k1)
+    Check 'same inputs, complete frames: reused' ($null -eq (Test-FrameReuse $fd $k1 3 4 2))
+    Check 'changed inputs: rendered again' ((Test-FrameReuse $fd (Get-RenderKey @{ keys = "a`nc"; seconds = 1.5; fps = 24 }) 3) -eq 'inputs changed')
+    [IO.File]::WriteAllBytes((Join-Path $fd 'f_00001.png'), $png42[0..20])
+    Check 'a damaged kept frame: rendered again' ((Test-FrameReuse $fd $k1 3) -like 'kept frames: frame 1*')
+} finally { Remove-Item -LiteralPath $w -Recurse -Force }
+
 if ($fail) { Write-Host "$fail check(s) failed"; exit 1 }
 Write-Host 'all PowerShell checks passed'
