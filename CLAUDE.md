@@ -24,6 +24,8 @@ THE CLEANER (a silent animated short: a rigged UT player model pushing a cart, m
 the user's real combo at that spot) is in `docs/THE-CLEANER.md`. Read its sections 3-4 before animating any UT
 character that holds or touches something: UT arms reach only ~0.40 m from shoulders that sit behind the body, so
 measure every grip (`PALM-MISS`), let props follow the real palm, and gate long renders behind reviewed animatics.
+INSIDE THE MIND (a bot match with the bots' real decision variables logged by the `DDMind` mutator, aligned with
+the demo and projected over in-engine frames with the exact camera pose) is in `docs/INSIDE-THE-MIND.md`.
 MINIATURES (stock maps as museum models, one camera through the whole gallery without a cut) is in
 `docs/MINIATURES.md`. Read its section 2 before any camera flight over or through map geometry: the user rejects
 every clipped, brushed or dissolving wall, so keep the camera above the geometry around it with a margin, check the

@@ -33,6 +33,7 @@ var DDCineHUD CineHUD;
 var DDCam Cam;
 var DDTake Take;
 var DDBullet Bullet;
+var DDMindView MindView;
 
 // kill probe ("ddprobe k=<id> v=<id>"): logs both pawns every tick and new carcasses, to find the exact demo time
 // and positions of a kill
@@ -77,6 +78,12 @@ var bool bBeamFix;
 
 // gore filter
 var bool bNoGore;
+
+// ghost flag fix (on by default, "ddflagfix 0" turns it off), see FlagFix()
+var bool bFlagFix;
+var CTFFlag FlagHid[8];
+var float FlagBad[8];
+var CTFFlag FlagSeen[8];
 
 // speed ramp: keyframes in demo time, exponential speed interpolation between them ("ddramp t:s,t:s,...")
 var float RampT[8];
@@ -591,6 +598,77 @@ function BeamFix()
 	}
 }
 
+// Ghost flags: in demo playback a flag can stay attached to its last carrier after its updates stop (it left the
+// recorder's relevancy while held), so a player runs around with a flag he does not have while the real one sits at
+// its base. PlayerReplicationInfo.HasFlag is always replicated: a flag based on a pawn that no player holds is stale
+// and is hidden until the data agrees again (mismatch must last 0.15 s: the reference can resolve a tick late).
+function bool FlagHeld(CTFFlag F)
+{
+	local PlayerReplicationInfo P;
+	foreach AllActors(class'PlayerReplicationInfo', P)
+		if (P.HasFlag == F)
+			return true;
+	return false;
+}
+
+function int FlagSlot(CTFFlag F)
+{
+	local int i, Free;
+	Free = -1;
+	for (i = 0; i < 8; i++)
+	{
+		if (FlagSeen[i] == F)
+			return i;
+		if (Free < 0 && (FlagSeen[i] == None || FlagSeen[i].bDeleteMe))
+			Free = i;
+	}
+	if (Free >= 0)
+	{
+		FlagSeen[Free] = F;
+		FlagHid[Free] = None;
+		FlagBad[Free] = 0;
+	}
+	return Free;
+}
+
+function FlagFix(float DeltaTime)
+{
+	local CTFFlag F;
+	local Pawn Carrier;
+	local int i;
+	foreach AllActors(class'CTFFlag', F)
+	{
+		if (F.Role == ROLE_Authority)
+			continue;
+		i = FlagSlot(F);
+		if (i < 0)
+			continue;
+		Carrier = Pawn(F.Base);
+		if (Carrier == None)
+			Carrier = F.Holder;
+		if (Carrier != None && !FlagHeld(F))
+		{
+			FlagBad[i] += DeltaTime;
+			if (FlagBad[i] >= 0.15 && FlagHid[i] == None)
+			{
+				FlagHid[i] = F;
+				F.bHidden = true;
+				Con.DDLog("FLAGFIX", "hide=" $ F.Name $ "|team=" $ F.Team $ "|on=" $ ActorName(Carrier) $ "|t=" $ DemoTime());
+			}
+		}
+		else
+		{
+			FlagBad[i] = 0;
+			if (FlagHid[i] == F)
+			{
+				FlagHid[i] = None;
+				F.bHidden = false;
+				Con.DDLog("FLAGFIX", "show=" $ F.Name $ "|team=" $ F.Team $ "|t=" $ DemoTime());
+			}
+		}
+	}
+}
+
 // Logs every Effects actor once (FX) and every shock beam again whenever its direction / chain data changes (BEAM).
 function BeamLog()
 {
@@ -688,6 +766,8 @@ event Tick(float DeltaTime)
 		ActorPass();
 	if (bBeamFix)
 		BeamFix();
+	if (bFlagFix && (S == None || !S.bSeeking))
+		FlagFix(DeltaTime);
 	if (bRich && (S == None || !S.bSeeking))
 	{
 		if (!bBasesLogged)
@@ -718,6 +798,7 @@ defaultproperties
 	ReportInterval=0.5
 	PosInterval=0.25
 	bBeamFix=True
+	bFlagFix=True
 	RemoteRole=ROLE_None
 	bAlwaysTick=True
 }

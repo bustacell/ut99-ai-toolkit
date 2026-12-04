@@ -370,6 +370,85 @@ exec function DDBullet(string Args)
 	Watcher.Bullet.Configure(Args);
 }
 
+// The bot's mind drawn by the engine itself, see DDMindView.uc: "ddmv label id=1 word=Hunting lines=...", "ddmv clear".
+exec function DDMV(string Args)
+{
+	EnsureWatcher();
+	if (Watcher == None)
+		return;
+	if (Watcher.MindView == None)
+	{
+		Watcher.MindView = Watcher.Spawn(class'DDMindView');
+		Watcher.MindView.Con = self;
+	}
+	Watcher.MindView.Command(Args);
+}
+
+event PostRender(canvas C)
+{
+	Super.PostRender(C);
+	if (Watcher != None && Watcher.MindView != None)
+		Watcher.MindView.Draw(C);
+}
+
+// Demo-time frame capture with the active ddcam, see DDCam.StartShoot: "ddshoot fps=60 from=31 to=38".
+exec function DDShoot(string Args)
+{
+	EnsureWatcher();
+	if (Watcher == None || Watcher.Cam == None)
+	{
+		DDLog("SHOOT", "failed=no ddcam");
+		return;
+	}
+	Watcher.Cam.StartShoot(Args);
+}
+
+// Belief ghosts, see DDGhost.uc: "ddghost id=<PlayerID> p=x,y,z yaw=<deg> glow=1.2 slot=0"; "ddghost off".
+exec function DDGhost(string Args)
+{
+	local DDGhost G, OldG;
+	local Pawn P;
+	local int Id, Slot;
+	local float Yaw;
+
+	EnsureWatcher();
+	if (Watcher == None)
+		return;
+	if (Args ~= "off")
+	{
+		foreach Watcher.AllActors(class'DDGhost', G)
+			G.Destroy();
+		DDLog("GHOST", "off");
+		return;
+	}
+	G = Watcher.Spawn(class'DDGhost');
+	if (G == None)
+	{
+		DDLog("GHOST", "failed=spawn");
+		return;
+	}
+	Slot = int(G.FArg(Args, "slot", 0));
+	foreach Watcher.AllActors(class'DDGhost', OldG)
+		if (OldG != G && OldG.Slot == Slot)
+			OldG.Destroy();
+	G.Con = self;
+	G.Slot = Slot;
+	Id = int(G.FArg(Args, "id", -1));
+	P = G.FindPawn(Id);
+	Yaw = G.FArg(Args, "yaw", -1000);
+	if (!G.CopyFrom(P, G.ParseVec(G.Arg(Args, "p")), Yaw, G.FArg(Args, "glow", 1.2), int(G.FArg(Args, "fat", 0)),
+		G.Arg(Args, "shell")))
+	{
+		G.Destroy();
+		DDLog("GHOST", "failed=no player " $ Id);
+		return;
+	}
+	G.FromT = G.FArg(Args, "from", 0);
+	G.UntilT = G.FArg(Args, "until", 0);
+	G.Fade = G.FArg(Args, "fade", 0.25);
+	DDLog("GHOST", "id=" $ Id $ "|slot=" $ Slot $ "|loc=" $ G.Location $ "|from=" $ G.FromT $ "|until=" $ G.UntilT);
+}
+
 // Map tests: "ddtrace from=x,y,z to=x,y,z" runs the same kind of trace an instant-hit weapon uses (actors included)
 // and logs what it hits: DD|TRACE|hit=<actor>|class=<class>|loc=x,y,z. Used to check whether beams cross portals.
 exec function DDTrace(string Args)
@@ -481,6 +560,15 @@ exec function DDBeamFix(bool bOn)
 	if (Watcher != None)
 		Watcher.bBeamFix = bOn;
 	DDLog("BEAMFIX", "on=" $ bOn);
+}
+
+// Ghost flag fix (DDWatcher.FlagFix), on by default; "ddflagfix 0" shows stale flags on old carriers again.
+exec function DDFlagFix(bool bOn)
+{
+	EnsureWatcher();
+	if (Watcher != None)
+		Watcher.bFlagFix = bOn;
+	DDLog("FLAGFIX", "on=" $ bOn);
 }
 
 // Log every Effects actor once (FX) and every shock beam when its data changes (BEAM); BEAMFIX lines show the fix.

@@ -31,6 +31,9 @@ while ($sw.Elapsed.TotalSeconds -lt 60) {
 Start-Sleep 4
 # GameSpeed comes from the ini, where a demo scan's slomo may have been saved (16-32x): force normal speed
 Send-UTCommand 'slomo 1' -SettleMs 300
+# bot skill comes from the roster's Difficulty in User.ini, NOT from ?Difficulty= in the URL (runs before this fix used
+# whatever User.ini held); "set" applies -BotSkill for this session only
+Send-UTCommand "set Botpack.ChallengeBotInfo Difficulty $BotSkill" -SettleMs 300
 Send-UTCommand "addbots $Bots" -SettleMs 1000
 # start the match like a player would (Fire), then leave it: suicide and stay dead, so only bots play and only bot
 # positions end up in the scan. (At the old saved 32x game speed the wait was skipped, which hid this.)

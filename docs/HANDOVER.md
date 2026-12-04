@@ -59,7 +59,7 @@ accurate in time-based mode), `pause` (toggle), `spectate`, `firstperson`, `view
 `viewclass`, `setaccel`, `followmycam`, `demopanel`. Full list: `_downloads\udemo-src\Readme.txt` section 7.
 
 **Our exec commands:** `ddstatus`, `ddplayers`, `ddhud 0|1` (0 = blank HUD + no console lines = clean), `ddmark <s>`,
-`ddbeamfix 0|1` (zero-ping beam fix, on by default, trap 47), `ddbeams 0|1` (effects / beam log).
+`ddbeamfix 0|1` (zero-ping beam fix, on by default, trap 47), `ddflagfix 0|1` (ghost flag fix, on by default, trap 52), `ddbeams 0|1` (effects / beam log).
 
 **Recording (Render-Clip):** seek to start minus 2 s (x speed), pause, set camera, slomo and HUD, verify with `ddstatus`
 (view, behind, paused), then OBS StartRecord, wait 0.8 s, read OBS `outputDuration` and unpause. Record until demo t >
@@ -248,6 +248,12 @@ output, AMF "HQ" (~78 Mbit/s), path `C:/Games/UTVideo/recordings` (forward slash
 51. **One seek did not finish within 240 s** (a 1280 s demo, seek to 955 s at the end of a long render). The second
     pass with only the missing shots got it. Re-run missing shots with `Render-Movie.ps1 -Only <ids>` before
     changing anything.
+52. **Ghost flags on old carriers.** In demo playback a CTF flag can stay attached to its last carrier after its
+    updates stop (it left the recorder's relevancy while held): a player runs around with a flag while the real one
+    sits at its base. `PlayerReplicationInfo.HasFlag` is always replicated, so `DDWatcher.FlagFix` (on by default,
+    `ddflagfix 0` turns it off) hides a flag based on a pawn that no player holds (after 0.15 s, the reference can
+    resolve a tick late) and shows it again when the data agrees; `FLAGFIX` lines log each hide/show. Checked
+    against a match's own flag messages: every hide follows a drop or capture, every show a grab.
 - `tools/plan_chain.py` is the "Chain Reaction" planner: a shock-combo best-of in three acts, each act's first
   detonation on a music drop, crane shots absorbing the slack. `tools/check_plan_deaths.py <plan>` lists the player's
   own deaths inside a plan's shots, which should not be shown unasked.

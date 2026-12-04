@@ -30,6 +30,9 @@
 //   roll   camera roll speed (deg/s), fly and dive only
 //   rt     1 = camera time runs in real time (bullet time in slow motion), 0 = demo time
 //   dt0    demo time at which the move starts (camera holds its start pose before)
+//   pose   1 = log every applied view as DD|POSE (loc, rot pitch,yaw,roll, fov, frame) for overlays
+//   eye    tgt= a bot's own eyes (body rotation, level), its body hidden; with "ddmv fpweapon id=<tgt>" the bot's
+//          first-person weapon is drawn like a player's (use lag=0 off=0)
 // All motion uses smooth easing; the camera is pulled in front of walls with a trace.
 //=============================================================================
 class DDCam extends Info;
@@ -60,6 +63,9 @@ var vector LastTgtLoc;
 var float WideW;            // wide= : half width of the clearance check (orbit, follow); 0 = single sight line
 var int CurRollOut;
 var bool bLookB;            // lookb=1: look at the bullet-time bullet (any mode)
+var bool bPose;             // pose=1: log the applied view every frame (DD|POSE)
+var Pawn EyeHidden;         // eye mode: the bot whose body is hidden
+var Weapon EyeWeapon;
 var float BK[18];           // bullet mode keys (start, mid, end) x (dist, r, a, lead, h, fov)
 var bool bHasK1;
 var float UM, UE;           // bullet mode: flight fraction of the middle key / of the end key (ue<1 = settle before the hit)
@@ -76,6 +82,12 @@ var float PathDT, PathFov, PathRoll;
 var bool bStep;
 var float StepT, StepDT, StepEnd;
 var int StepWait, StepCount;
+// demo-time frame capture ("ddshoot fps=60 from=T0 to=T1", any camera mode): the demo runs slowly (slomo 0.05-0.1)
+// and every 1/fps DEMO second this tick's frame is saved with "shot" and logged as DD|FRAME (n, t, camera, pawns),
+// so overlays drawn afterwards match every frame exactly
+var bool bShoot;
+var float ShootT, ShootDT, ShootEnd;
+var int ShootN;
 
 function vector ParseVec(string S)
 {
@@ -111,6 +123,7 @@ function float FArg(string S, string Key, float Def)
 function Configure(string S)
 {
 	local string V;
+	UnhideEye();
 	V = Arg(S, "mode");
 	if (V == "" || V ~= "off")
 	{
@@ -137,6 +150,7 @@ function Configure(string S)
 	FollowOff = 0; FollowOffWant = 0;
 	WideW = FArg(S, "wide", 0);
 	bLookB = FArg(S, "lookb", 0) != 0;
+	bPose = FArg(S, "pose", 0) != 0;
 	if (Mode == "BULLET")
 	{
 		if (Arg(S, "off") == "") ZOff = 0;
@@ -169,9 +183,34 @@ function Configure(string S)
 	Con.DDLog("CAM", "mode=" $ Mode $ "|tgt=" $ Tgt $ "|args=" $ S);
 }
 
+// eye mode: hide the bot whose eyes we use (body + third-person weapon); UnhideEye restores it
+function HideEye(Pawn P)
+{
+	if (EyeHidden != P)
+		UnhideEye();
+	EyeHidden = P;
+	P.bHidden = true;
+	if (P.Weapon != None)
+	{
+		P.Weapon.bHidden = true;
+		EyeWeapon = P.Weapon;
+	}
+}
+
+function UnhideEye()
+{
+	if (EyeHidden != None)
+		EyeHidden.bHidden = false;
+	if (EyeWeapon != None)
+		EyeWeapon.bHidden = false;
+	EyeHidden = None;
+	EyeWeapon = None;
+}
+
 function StopCam()
 {
 	local PlayerPawn S;
+	UnhideEye();
 	bActive = false;
 	S = Con.Viewport.Actor;
 	if (S != None)
@@ -338,6 +377,8 @@ event Tick(float DeltaTime)
 	if (Compute(DeltaTime))
 	{
 		ApplyView(CamLoc, LookLoc, CurFovOut, CurRollOut);
+		if (bShoot)
+			ShootTick();
 		if (bStep && bActive && Mode == "PATH")
 		{
 			// this tick's view is drawn after Tick: "shot" saves exactly this frame, then the next frame's time
@@ -358,6 +399,39 @@ event Tick(float DeltaTime)
 	}
 }
 
+function StartShoot(string S)
+{
+	ShootDT = 1.0 / FMax(FArg(S, "fps", 60), 1);
+	ShootT = FArg(S, "from", Con.Watcher.DemoTime());
+	ShootEnd = FArg(S, "to", ShootT);
+	ShootN = 0;
+	bShoot = true;
+	Con.DDLog("SHOOT", "start|from=" $ ShootT $ "|to=" $ ShootEnd $ "|dt=" $ ShootDT);
+}
+
+function ShootTick()
+{
+	local PlayerPawn S;
+	local float TD;
+
+	TD = Con.Watcher.DemoTime();
+	if (TD < ShootT)
+		return;
+	S = Con.Viewport.Actor;
+	Con.Viewport.Actor.ConsoleCommand("shot");
+	Con.DDLog("FRAME", "n=" $ ShootN $ "|want=" $ ShootT $ "|loc=" $ S.Location.X $ "," $ S.Location.Y $ ","
+		$ (S.Location.Z + S.EyeHeight) $ "|rot=" $ S.ViewRotation.Pitch $ "," $ S.ViewRotation.Yaw $ ","
+		$ S.ViewRotation.Roll $ "|fov=" $ S.FOVAngle $ "|pawns=" $ PawnList());
+	ShootN++;
+	// one shot per tick: if the demo jumped past several frame times, the next ticks catch up (frames repeat later)
+	ShootT += ShootDT;
+	if (ShootT > ShootEnd + ShootDT * 0.5)
+	{
+		bShoot = false;
+		Con.DDLog("SHOOT", "done|frames=" $ ShootN);
+	}
+}
+
 // Put the free-cam view at Loc looking at Look.
 function ApplyView(vector Loc, vector Look, float F, int RollU)
 {
@@ -375,6 +449,22 @@ function ApplyView(vector Loc, vector Look, float F, int RollU)
 	S.ViewRotation.Roll = RollU;
 	S.DesiredFOV = F;
 	S.FOVAngle = F;
+	// pose=1: the exact view of every frame, for overlays drawn afterwards (tools\mind\mind_overlay.py)
+	if (bPose)
+		Con.DDLog("POSE", "loc=" $ Loc.X $ "," $ Loc.Y $ "," $ Loc.Z $ "|rot=" $ S.ViewRotation.Pitch $ ","
+			$ S.ViewRotation.Yaw $ "," $ S.ViewRotation.Roll $ "|fov=" $ F $ "|frame=" $ StepCount $ "|pawns=" $ PawnList());
+}
+
+// "id:x,y,z:yaw;..." of every live player pawn as drawn in this frame (overlays anchor labels to these)
+function string PawnList()
+{
+	local Pawn P;
+	local string S;
+	foreach AllActors(class'Pawn', P)
+		if (P.PlayerReplicationInfo != None && P.Health > 0 && !P.IsA('Spectator') && !P.IsA('DemoPlaybackSpec'))
+			S = S $ P.PlayerReplicationInfo.PlayerID $ ":" $ int(P.Location.X) $ "," $ int(P.Location.Y) $ ","
+				$ int(P.Location.Z) $ ":" $ (P.Rotation.Yaw & 65535) $ ";";
+	return S;
 }
 
 // Advance the camera one tick; results in CamLoc, LookLoc, CurFovOut, CurRollOut. False = nothing to show.
@@ -390,6 +480,7 @@ function bool Compute(float DeltaTime)
 	local float BU, BFov, BR;
 	local float KX, KU;
 	local int K1, K0, K2;
+	local rotator ER;
 
 	if (!bActive || Con == None || Con.Viewport == None)
 		return false;
@@ -467,6 +558,16 @@ function bool Compute(float DeltaTime)
 		LookWant = CR(PathA[K0], PathA[K1], PathA[K1 + 1], PathA[K2], KU);
 		PathFov = PathF[K1] + (PathF[K1 + 1] - PathF[K1]) * KU;
 		PathRoll = PathR[K1] + (PathR[K1 + 1] - PathR[K1]) * KU;
+	}
+	else if (Mode == "EYE")
+	{
+		// a bot's own eyes: body rotation (other pawns' ViewRotation is not replicated in demos), level look,
+		// its own body and third-person weapon hidden while this camera is on (DDMindView draws the first-person gun)
+		if (P == None) return bInit;
+		ER = P.Rotation; ER.Pitch = 0; ER.Roll = 0;
+		Want = P.Location + vect(0,0,1) * P.BaseEyeHeight;
+		LookWant = Want + vector(ER) * 200;
+		HideEye(P);
 	}
 	else if (Mode == "STATIC")
 	{
