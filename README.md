@@ -143,6 +143,8 @@ All commands run in `tools\` with `pwsh`.
 
 # 2. scan them (UT plays each demo at 32x and logs positions, shots, combos, kills, flags)
 .\Scan-All.ps1 -ListFile ..\runtime\demos.txt
+#    a demo that fails with "MISSING PACKAGES" needs mod/map files you don't have (listed in runtime\missing_packages.json):
+python install_packages.py --source D:\path\to\package\files               # or --redirect <server URL> (downloads)
 
 # 3. find moments and see what you have
 python analyze_rich.py                                                    # -> output\moments.json

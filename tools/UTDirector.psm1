@@ -195,6 +195,30 @@ function Invoke-UTRecoveryDialog {
     return $true
 }
 
+function Clear-UTRunningMarker {
+    # UT writes System\Running.ini while it runs and deletes it on a clean exit. A leftover file (UT killed, crashed,
+    # PC lost power) makes the next start open the "Recovery Mode" wizard instead of the game. Deleting it before a
+    # launch avoids the wizard altogether; Invoke-UTRecoveryDialog stays as the fallback. Only while no UT runs.
+    if (Get-UTProcess) { return }
+    Remove-Item -LiteralPath (Join-Path $UTSystem 'Running.ini') -Force -ErrorAction SilentlyContinue
+}
+
+function Save-UTMissingPackages {
+    # Records which packages a demo needs but this install lacks, in runtime\missing_packages.json
+    # ({demo id: [{pkg, guid, size, fname}]}, one entry per demo, kept across runs). tools\install_packages.py reads it.
+    param([string]$Demo, [string[]]$Missing, [hashtable]$Uses)
+    $file = Join-Path $Runtime 'missing_packages.json'
+    $all = [ordered]@{}
+    if (Test-Path -LiteralPath $file) {
+        try { (Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $all[$_.Name] = $_.Value } } catch {}
+    }
+    $all[$Demo] = @($Missing | ForEach-Object {
+        if ($Uses.ContainsKey($_)) { $Uses[$_] } else { [ordered]@{ pkg = $_; guid = ''; size = 0; fname = '' } }
+    })
+    $all | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $file -Encoding UTF8
+    return $file
+}
+
 function Sync-UTBinding {
     # The ScrollLock binding holds an absolute path to runtime\cmd.txt. On a portable drive the letter can
     # change, so re-point it (only that one line, only when it differs; Setup.ps1 made the backup).
@@ -213,6 +237,7 @@ function Start-UTDemo {
     if ($full -notmatch '\.dem$') { throw "Not a .dem file: $full" }
     Enter-DDJob
     if (Get-UTProcess) { Stop-UT }
+    Clear-UTRunningMarker
     Sync-UTBinding
     # demoplay path relative to System so UT finds it regardless of DemoPaths
     $rel = [IO.Path]::GetRelativePath($UTSystem, $full)
@@ -232,6 +257,7 @@ function Start-UTDemo {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     Start-Sleep 2
     $script:LogPos = 0
+    $uses = @{}   # package name -> what the demo expects (from "USES GUID=... PKG=... SIZE=... FNAME=..." lines)
     while ($sw.Elapsed.TotalSeconds -lt $TimeoutSec) {
         $p.Refresh()
         if ($p.HasExited) { throw 'UT exited during startup' }
@@ -242,6 +268,17 @@ function Start-UTDemo {
         }
         foreach ($l in (Read-UTLogNew)) {
             if ($l -match '^Critical:') { throw "UT crashed: $l" }
+            if ($l -match 'USES GUID=([0-9A-Fa-f]{32}) PKG=(\S+) FLAGS=\d+ SIZE=(\d+) GEN=\d+ FNAME=(\S+)') {
+                $uses[$Matches[2]] = [ordered]@{ pkg = $Matches[2]; guid = $Matches[1].ToUpper(); size = [long]$Matches[3]; fname = $Matches[4] }
+            }
+            # Demos from servers with custom packages (mods, BunnyTrack, anti-cheat versions) stop here at once; without
+            # this check the wait ran into the timeout. Fail fast and say exactly what is missing.
+            if ($l -match 'Cannot play demo due to missing packages: (.+)$') {
+                $miss = @($Matches[1] -split ',\s*' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+                $file = Save-UTMissingPackages -Demo ([IO.Path]::GetFileNameWithoutExtension($full)) -Missing $miss -Uses $uses
+                Stop-UT -Force
+                throw "MISSING PACKAGES: $($miss -join ', ') (details in $file; tools\install_packages.py installs them)"
+            }
             if ($l -match 'DD\|WATCHER\|') {
                 # time-based playback: demo time advances 1:1 with real time (x slomo).
                 # (frame-based mode plays one demo frame per rendered frame = wrong speed)

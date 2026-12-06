@@ -90,7 +90,9 @@ output, AMF "HQ" (~78 Mbit/s), path `C:/Games/UTVideo/recordings` (forward slash
 7. **Building:** UT must be closed. Delete `System\DemoDirector.u` first. Run `ucc.exe make ini=DDMake.ini` from System
    (**no dash**: `-ini=` is silently ignored and nothing is built). For engine sources run
    `ucc batchexport <pkg>.u class uc <dir>` (already exported to `_downloads\export`).
-8. **Recovery Mode dialog:** after a forced kill, 469 shows a wizard on next launch. `Start-UTDemo` clicks
+8. **Recovery Mode dialog:** UT keeps `System\Running.ini` while it runs and deletes it on a clean exit; after a forced
+   kill or crash the leftover file makes the next launch show a wizard. `Start-UTDemo` deletes it first
+   (`Clear-UTRunningMarker`, only while no UT runs), and still clicks
    "Run Unreal Tournament" via UIAutomation. Prefer `Stop-UT` (sends `exit`) over killing.
 9. **Exclusive fullscreen gives blank OBS capture** (the game minimizes when OBS takes focus), so UT runs borderless
    windowed at 1920x1080 (`StartupFullscreen=False`, `StartupBorderless=True`, `FrameRateLimit=120`, D3D11).
@@ -254,6 +256,15 @@ output, AMF "HQ" (~78 Mbit/s), path `C:/Games/UTVideo/recordings` (forward slash
     `ddflagfix 0` turns it off) hides a flag based on a pawn that no player holds (after 0.15 s, the reference can
     resolve a tick late) and shows it again when the data agrees; `FLAGFIX` lines log each hide/show. Checked
     against a match's own flag messages: every hide follows a drop or capture, every show a grab.
+53. **Demos that need packages you don't have** (custom maps, mods, BunnyTrack, other anti-cheat versions): UT logs
+    `Cannot play demo due to missing packages: A, B` and stops. `Start-UTDemo` now fails at once with
+    `MISSING PACKAGES: ...` (it used to wait into the 90 s timeout) and writes `runtime\missing_packages.json` with each
+    package's GUID, size and name from the demo's `USES GUID=... PKG=...` lines. The demo names its file `<GUID>.uxx`
+    even when it is missing, so the real extension is unknown. `tools\install_packages.py --source DIR` (files you
+    have) or `--redirect URL` (a server's download redirect; ask before downloading) installs them into
+    `Cache\<GUID>.uxx` + `cache.ini` after checking the GUID in the package header and the size. It never replaces
+    anything in `System\`, so other versions keep working. `ucc decompress` always writes into `System\`, whatever
+    the working folder: the tool moves a same-named file aside for that moment.
 - `tools/plan_chain.py` is the "Chain Reaction" planner: a shock-combo best-of in three acts, each act's first
   detonation on a music drop, crane shots absorbing the slack. `tools/check_plan_deaths.py <plan>` lists the player's
   own deaths inside a plan's shots, which should not be shown unasked.

@@ -83,6 +83,14 @@ Conventions you will need (details in `docs/BLENDER.md` section 3):
 
 - Show the user **style frames** (2-6 full-quality stills of every new look, type design and effect) before any
   long render, and wait for their verdict. In past films half of the first looks needed changes.
+- **Show the riskiest detail first.** Every elaborate shot has one detail that can sink it (a weapon in a hand, a
+  contact, a flag on a back). Review it as a 1-second loop at the final camera angle before the full-scene still: a
+  beautiful wide still made an upside-down rifle easy to overlook. Rifles: `check_weapon_pose` (docs/BLENDER.md).
+- **Test a time jump on someone who doesn't know the timeline.** Play a replay, rewind or flashback cut with sound off
+  and ask only "Where are we in the run now?" If they read the pickup as a second attempt, the transition needs work.
+  After hours on a sequence, its editor is the least reliable judge of whether the chronology is obvious.
+- When the user asks to remove a stat or line, try leaving the space empty before writing a replacement: an image the
+  viewer already saw being built often lands better as silence than as one more line of copy.
 - For animation, render an **animatic** first (Workbench, fast) and assemble it with temp sound. Gate every long
   render behind an approved animatic.
 - **Check for z-fighting before every long render:** `blender.exe -b X.blend -P tools\blender\scene_zcheck.py -- gap=0.05`

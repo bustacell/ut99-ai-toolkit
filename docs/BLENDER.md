@@ -56,6 +56,8 @@ Example paths are placeholders in `config.linux.example.json` at the repo root.
 | `tools/blender/compile/lvps_*.py` | Python | Vol. 1 title cards, compilation, YouTube loudness, metadata and thumbnails. Vol. 2 is `compile/lvps2_*.py`. Vol. 3 is `compile/lvps3_*.py` |
 | `tools/blender/lvps_v4/` | both | Vol. 4 scene builders, cross-platform 1080p finals (`render_finals.py` and Windows/Linux wrappers), QC and assemble. Notes: [LVPS-VOL4-FINDINGS.md](LVPS-VOL4-FINDINGS.md). Windows resume: [LVPS-VOL4-WINDOWS.md](LVPS-VOL4-WINDOWS.md) |
 | `tools/blender/academy/grid_scan.py` | Blender | Floor-grid scout used to stage the LVPS sets |
+| `tools/blender/trail_ribbons.py` | both | Light trails locked exactly to a moving player (path so far or a comet tail): splits the path at teleports, SPLINE bevel mapping with arc-length fractions, hides near-zero trails (§4) |
+| `tools/blender/render_guard.py BLEND --frames 1-900 --out DIR` | Python | Unattended frame render: keeps Windows awake, restarts Blender after `--stall` s without a new frame, renders black or broken frames again (`--dark-ok` for intended dark frames); `--check DIR` only lists bad frames |
 | `tools/blender/assemble_skit.py WORK OUT.mp4` | Python | Frames + `timeline.json` (cues, subtitles, optional music and end card) → MP4 |
 | `tools/blender/demo_tracks.py RICH.log T0 T1 OUT.json` | Python | Player tracks of one demo window from a rich scan log |
 | `tools/blender/scenes/demo_moment.py CONFIG WORK [--preview]` | Blender | Rebuild a demo moment (slow motion, orbits) from tracks |
@@ -170,6 +172,17 @@ camera. On an iGPU, 1280×720 at 12 samples takes 7–13 s per frame and 1920×1
 - Blender writes 0-byte placeholder PNGs (`use_placeholder`) for frames in progress. After an interrupted render, delete the
   0-byte files or they get skipped forever (`Render-Academy.ps1` does this).
 - Consolas has no `▶`. Check that the font actually has the glyph before using it in Pillow graphics.
+- **Trails that lag or lead the player.** A curve's bevel factor (how much of it is drawn) maps to its POINTS by default
+  (`RESOLUTION`). Demo samples are even in time, not in distance, so the tip runs ahead or falls behind whenever the
+  speed changes. Set `bevel_factor_mapping_start/end = 'SPLINE'` and key the fraction of the path's LENGTH covered at
+  that time; cut the path at teleports and respawns (one step of several metres), or a straight streak crosses the
+  level; hide a trail while it is near zero length (the bevel cap renders as a blob). When only changed values are
+  keyed, hold the old value on the frame before each change: Bezier interpolation across the gap lets the trail creep
+  out early. `trail_ribbons.py` does all of this.
+- **4K EEVEE: one Blender process per GPU.** Two processes rendering 4K on one GPU ran out of VRAM: some frames came
+  out black and the compositor's Glare dropped out on others, without an error. At 1080p two processes were fine.
+  Long unattended renders also stall now and then without exiting. `render_guard.py` restarts on a stall and
+  re-renders black frames; keep `--workers 1` at 4K.
 - Linux CPU renders, seated poses, magenta checks and YouTube loudness for the Literal Voice Pack skits:
   [LINUX-FINDINGS.md](LINUX-FINDINGS.md) (Vol. 1), [LVPS-VOL2-FINDINGS.md](LVPS-VOL2-FINDINGS.md) (Vol. 2), [LVPS-VOL3-FINDINGS.md](LVPS-VOL3-FINDINGS.md) (Vol. 3) and [LVPS-VOL4-FINDINGS.md](LVPS-VOL4-FINDINGS.md) (Vol. 4; Windows resume is [LVPS-VOL4-WINDOWS.md](LVPS-VOL4-WINDOWS.md)).
   Yearbook portraits, close-up crops, 12 fps clips and showcase loudness: [BOT-YEARBOOK-FINDINGS.md](BOT-YEARBOOK-FINDINGS.md). 9:16 Shorts (safe zone, full-bleed fill, loudness): [BOT-YEARBOOK-SHORTS.md](BOT-YEARBOOK-SHORTS.md).
@@ -184,6 +197,12 @@ camera. On an iGPU, 1280×720 at 12 samples takes 7–13 s per frame and 1920×1
 - Letterbox: `drawbox` top/bottom (131 px at 1080p ≈ 2.35:1). Subtitles: ASS through libass, with one style per role.
 - Slowed voice: `asetrate=22050*0.62,aresample=48000`. Reversed voice: `areverse` first.
 - UT music: `ucc batchexport X.umx music it`, then FFmpeg decodes the `.it` with libopenmpt.
+- Music credits: `ffprobe -v error -f libopenmpt -show_entries format_tags -of json X.umx` reads the `.umx` directly.
+  The artist field is usually empty; composers signed the module's `comment` tag (title, tracker and date are there too).
+- Is a long render still working? On Windows an empty Blender log and a 0-byte MP4 can belong to a job that is running
+  fine (output is buffered). Before restarting, look at the Blender / FFmpeg process twice a short interval apart
+  (`Get-Process blender,ffmpeg | Select Id,CPU,StartTime`): CPU time that advances means it is working. Check this
+  especially when a session resumes mid-render: a restart can throw away hours.
 - Duck the music under voices (×0.45), then `alimiter` on the master. Target about −18 dB mean and below −1 dB peak.
 
 ## 6. TAUNT ACADEMY: a data-driven movie engine

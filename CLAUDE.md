@@ -35,6 +35,9 @@ Footage taste (learned the hard way): pick windows by skill, not kill count. Obj
 captures) plus skill kills with few or no own deaths beats a high kill count in a crowded game (spawn kills, trading
 deaths). Say how often the player dies in a proposed window. Gore is a per-film choice; ask. Don't show the user
 being killed unless they ask after seeing it (a headshot on the author was cut after review).
+A scan counts kills; it can't tell whether the most memorable seconds are spent on missed shots. Before any Blender or
+edit work, watch each finalist once at game speed with HUD and sound and write down the moment you remember. In
+reviews ask "Which moment would you replay?", not "Does this look good?" (a yes to the second can hide the wrong clip).
 
 Hard rules:
 - Never modify, move or delete the user's demo files or demo folders. Treat them as read-only.
