@@ -40,7 +40,7 @@ T = ub.TEX_DIR
 S = SOUNDS
 MESH = MESHES
 GUN_TEX = {1: os.path.join(T, 'HDSkinsUT99', 'HDASMD_t.bmp')}
-GUN_ROT = Euler((0, 0, math.radians(-90)))  # barrel along weapon-triangle edge v0->v1 (verified)
+GUN_ROT = ub.WEAPON_ROT  # barrel along weapon-triangle edge v0->v1, sight on top (check_weapon_pose.py)
 
 
 def ground(ux, uy):

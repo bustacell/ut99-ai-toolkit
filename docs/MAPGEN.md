@@ -156,6 +156,10 @@ once, kills per player-minute, caps per 10 min, cap time (first grab of a home f
 kill distance (killer position from `POS`, matched to the kill feed by victim name and time), share of time in
 the middle third / near the bases. `map_heatmap.py` draws where players are (top-down, flag axis left-right,
 colour = height, dots = deaths): lanes, loops and dead zones become visible at a glance.
+`match_trails.py <scans> --map CTF-Name --out trails.json [--png preview.png]` keeps the paths as lines instead:
+every player's movement over many matches, broken at deaths, absences, time gaps (`--max-gap`, 0.8 s) and jumps
+(`--max-jump`, 300 uu: teleporters), standing still removed, a random sample per match (`--per-match`, `--seed`) so
+no single match dominates. A Blender scene can draw the map from those lines ("the map drawn by its players").
 
 `arena.py` (CTF-DDTempleArena) is built to the targets of the most played group: bases ~3400 apart, used width
 ~+-1100, one floor + one raised level (192), cover every 500-700 uu, no dead ends, bases reachable from front,
@@ -381,6 +385,23 @@ Traps:
   spot; a flat sculpture seen edge-on becomes a bar across the frame. Look along the axis that shows it face-on.
 - Static shots: aim at a point ~100 uu in front of the lens (the direction is what counts); nothing can then sit
   between `at` and `p`.
+
+### Finding a static spot that holds several things at once
+
+A reveal shot often has to show a player, the spot of a combo and the victims in one frame. A hand-picked spot
+usually lands behind a pillar or leaves one of them off screen. Let the map decide:
+
+```
+python tools\mapgen\cam_find.py geo.json spec.json [--top 5] [--out cams.json]
+```
+
+`spec.json` = `{"must": [[x,y,z], ...], "nice": [...], "fov": 90}` (optional `target`, `heights`, `radii`,
+`step_deg`, `frame`, `min_depth`, `margin`; see the script's header). It searches rings around the action and keeps
+spots that clear every surface by `margin`, have every `must` point in front of the lens, inside `frame` of the half
+frame and in line of sight, and a clear line from `at` to `p` (the DDCam trap above). Visible `nice` points (say,
+samples along a player's run), frame fill and open space around the view raise the score. It prints the `ddcam`
+command for each spot and writes the best one as `frames` for `cam_check.py`. No spot at all means the shot asks too
+much: widen radii or heights, lower `frame`, or split it in two.
 
 ### Moving shots: plan, check, render frame by frame
 

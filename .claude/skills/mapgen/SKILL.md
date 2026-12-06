@@ -82,7 +82,8 @@ brushes and sheets are never cut against each other: keep their faces in differe
 ## 5. Tune the layout with data (optional)
 
 - `map_stats.py` measures real CTF maps from the user's demo scans (flag distance, used width, levels, kill
-  distances, time in the middle); `map_heatmap.py` draws where players are; `long_kills.py` plots long beam kills.
+  distances, time in the middle); `map_heatmap.py` draws where players are; `match_trails.py` keeps their
+  real paths as clean lines over many matches (broken at deaths, gaps, teleports); `long_kills.py` plots long beam kills.
 - Measure the generated map the same way: `Playtest-Map.ps1 -Record`, scan that demo with `Scan-Demo.ps1`, **move its
   two scan files out of `output\scans` into `output\mapgen\scans`** (the archive tools read everything in
   `output\scans`), then `map_stats.py output\mapgen\scans <out.json> 1`.
@@ -94,6 +95,7 @@ brushes and sheets are never cut against each other: keep their faces in differe
 ```powershell
 python tools\blender\ut_map.py <UT>\Maps\CTF-MyMap.unr geo.json
 python tools\mapgen\cam_check.py geo.json path.json --margin 64           # every frame: near, cross, view, inside
+python tools\mapgen\cam_find.py geo.json spec.json --out cams.json       # static spot that sees every "must" point
 python tools\mapgen\cam_path.py spec.json out\ --geo geo.json             # keys -> checked 60 fps frames + ddpath keys
 .\tools\mapgen\Render-Path.ps1 -Demo <empty-map demo> -Keys out\shot.ddpath.txt -Seconds 12.5 -Output shot.mp4
 # a whole map in one cinematic take in the running game (sky, lava and flags move): the best-known routes, high,

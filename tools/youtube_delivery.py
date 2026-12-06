@@ -2,6 +2,8 @@ r"""Make and verify the YouTube upload of a finished film: one command, one veri
 
   python tools\youtube_delivery.py MASTER.mp4 --out DIR [--mix MIX.wav] [--listing LISTING.txt]
                                    [--thumbs a.jpg b.jpg c.jpg] [--thumb-times 12.5,63,140] [--rematrix]
+                                   [--chapters-from-listing] [--reference CLIP --ref-at 58.9 [--ref-start 0.6]]
+                                   [--zip [--extra film.en.srt]]
   python tools\youtube_delivery.py --check-listing LISTING.txt            # only the text checks, in seconds
 
 The upload file (DIR\<master name>_youtube.mp4) gets:
@@ -18,11 +20,25 @@ description up to 5000 bytes without < or >, tags up to 500 characters; chapter 
 00:00, there are at least three, they rise and each one lasts at least 10 seconds (the last one up to the film's end).
 Thumbnails (--thumbs, or frames of the master at --thumb-times written as JPEGs): 16:9, at least 1280x720, under 2 MB.
 
+--chapters-from-listing: the upload gets its chapters from the listing's description lines instead of the master
+(the master needs none), so the player's chapter marks and the description can't disagree. Without it, a master
+whose chapters differ from the listing's is reported.
+
+--reference CLIP: a stretch of the film that must match a source clip (gameplay played at game speed, a replay, a
+render) is compared frame by frame: --ref-frames frames of the upload from --ref-at seconds against the clip from
+--ref-start, both scaled down to 128x72 grey, mean difference per frame up to --ref-tolerance (0-255). It catches a
+stretch that slipped, froze or was encoded wrong, which frame counts alone don't. Without --ref-frames, the whole clip
+from --ref-start is compared.
+
+--zip: after every check has passed, DIR\..\<master name>-YouTube-Kit.zip holds the upload, the listing, the
+thumbnails, the --extra files (subtitles) and verification.json, stored uncompressed, tested and only then renamed
+from a .partial file.
+
 Colour: films made by piping RGB frames into ffmpeg are converted with the BT.601 matrix and carry no colour tags.
 YouTube shows untagged HD as BT.709, so colours shift slightly. The report says so; --rematrix re-encodes the picture
 (BT.601 -> BT.709 pixel values, then BT.709 tags in the stream and the MP4 colour box). It costs a full encode.
 """
-import argparse, json, os, re, shutil, subprocess, sys
+import argparse, json, os, re, shutil, subprocess, sys, zipfile
 
 LUFS, PEAK_MAX, LUFS_TOL = -14.0, -1.0, 1.0
 TITLE_MAX, DESC_MAX, TAGS_MAX = 100, 5000, 500
@@ -188,6 +204,73 @@ def check_thumb(path):
     return dict(file=os.path.basename(path), size=[w, h], bytes=os.path.getsize(path)), p
 
 
+def chapter_metadata(chapters, duration, path):
+    """Write an FFMETADATA file with these (seconds, title) chapters; the last one ends at `duration`."""
+    lines = [';FFMETADATA1']
+    for i, (start, title) in enumerate(chapters):
+        end = chapters[i + 1][0] if i + 1 < len(chapters) else duration
+        title = re.sub(r'([=;#\\])', r'\\\1', title)
+        lines += ['[CHAPTER]', 'TIMEBASE=1/1000', f'START={round(start * 1000)}', f'END={round(end * 1000)}',
+                  f'title={title}']
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write('\n'.join(lines) + '\n')
+    return path
+
+
+def embedded_chapters(probed):
+    return [(round(float(c['start_time'])), c.get('tags', {}).get('title', '')) for c in probed.get('chapters', [])]
+
+
+def small_frames(path, start, count=None, size=(128, 72)):
+    """Grey frames (count x h x w, int16) from `start` seconds, scaled down by area averaging."""
+    import numpy as np
+    cmd = ['ffmpeg', '-v', 'error', '-ss', str(start), '-i', path, '-map', '0:v:0']
+    if count:
+        cmd += ['-frames:v', str(count)]
+    cmd += ['-vf', f'scale={size[0]}:{size[1]}:flags=area,format=gray', '-fps_mode', 'passthrough',
+            '-f', 'rawvideo', 'pipe:1']
+    data = subprocess.run(cmd, capture_output=True, check=True).stdout
+    return np.frombuffer(data, dtype='uint8').reshape((-1, size[1], size[0])).astype('int16')
+
+
+def compare_reference(upload, ref, at, ref_start=0.0, frames=None, tolerance=4.0):
+    """Mean difference per frame between the upload from `at` s and the reference clip from `ref_start` s."""
+    r = small_frames(ref, ref_start, frames)
+    u = small_frames(upload, at, len(r))
+    info = dict(clip=os.path.basename(ref), at=at, ref_start=ref_start, frames=len(r), tolerance=tolerance)
+    p = []
+    if len(u) < len(r):
+        p.append(f'reference: the upload has only {len(u)} frames after {at} s, the clip {len(r)}')
+        r = r[:len(u)]
+    if not len(r):
+        return info, p + ['reference: no frames to compare']
+    err = abs(r - u).mean(axis=(1, 2))
+    worst = int(err.argmax())
+    info.update(max_difference=round(float(err.max()), 3), mean_difference=round(float(err.mean()), 3),
+                worst_frame=worst)
+    if err.max() > tolerance:
+        p.append(f'reference: frame {worst} after {at} s differs by {err.max():.2f} from the clip '
+                 f'(tolerance {tolerance}); {int((err > tolerance).sum())} of {len(err)} frames are off')
+    return info, p
+
+
+def write_kit_zip(path, files):
+    """Stored ZIP of `files`, tested (CRC of every member) before it replaces `path`."""
+    names = [os.path.basename(f) for f in files]
+    if len(set(names)) != len(names):
+        raise ValueError(f'two kit files share a name: {names}')
+    stage = path[:-4] + '.partial.zip'
+    with zipfile.ZipFile(stage, 'w', compression=zipfile.ZIP_STORED) as z:
+        for f in files:
+            z.write(f, os.path.basename(f))
+    with zipfile.ZipFile(stage) as z:
+        bad = z.testzip()
+        if bad is not None or sorted(z.namelist()) != sorted(names):
+            raise RuntimeError(f'the kit ZIP did not verify (bad member: {bad})')
+    os.replace(stage, path)
+    return path
+
+
 def deliver(a):
     need('ffmpeg'), need('ffprobe')
     os.makedirs(a.out, exist_ok=True)
@@ -215,13 +298,23 @@ def deliver(a):
         report['notes'].append('the picture carries no colour tags: YouTube will show it as BT.709. Films piped from RGB '
                                'into ffmpeg were converted with BT.601, so colours shift slightly; --rematrix fixes it '
                                'with a full encode.')
+    listed = chapters_in(read_listing(a.listing).get('DESCRIPTION', '')) if a.listing else []
+    meta, chapter_src = None, '0'
+    if a.chapters_from_listing:
+        if not listed:
+            raise SystemExit('--chapters-from-listing needs a --listing whose description has chapter lines')
+        meta = chapter_metadata(listed, float(m['format']['duration']), os.path.join(a.out, name + '.chapters.txt'))
+        chapter_src = '2' if a.mix else '1'
     tp, done = -2.0, None
     for attempt in range(3):
         af = two_pass_filter(src, tp)
         cmd = ['ffmpeg', '-hide_banner', '-v', 'error', '-y', '-i', a.master]
         if a.mix:
             cmd += ['-i', a.mix]
-        cmd += ['-map', '0:v:0', '-map', ('1' if a.mix else '0') + ':a:0', '-map_chapters', '0', '-map_metadata', '0',
+        if meta:
+            cmd += ['-f', 'ffmetadata', '-i', meta]
+        cmd += ['-map', '0:v:0', '-map', ('1' if a.mix else '0') + ':a:0', '-map_chapters', chapter_src,
+                '-map_metadata', '0',
                 *vopt, '-af', af, '-c:a', 'aac', '-b:a', '384k', '-ar', '48000', '-ac', '2', '-shortest',
                 '-movflags', '+faststart+write_colr', tmp]
         subprocess.run(cmd, check=True)
@@ -247,8 +340,16 @@ def deliver(a):
         report['problems'].append('audio is not AAC-LC 48 kHz stereo')
     if abs(lufs - LUFS) > LUFS_TOL:
         report['problems'].append(f'loudness {lufs} LUFS, target {LUFS} +- {LUFS_TOL}')
-    if len(u.get('chapters', [])) != len(m.get('chapters', [])):
-        report['problems'].append('the chapters of the master were not carried over')
+    if meta:
+        os.remove(meta)
+        if embedded_chapters(u) != listed:
+            report['problems'].append(f'the upload\'s chapters {embedded_chapters(u)} are not the listing\'s {listed}')
+    else:
+        if len(u.get('chapters', [])) != len(m.get('chapters', [])):
+            report['problems'].append('the chapters of the master were not carried over')
+        if listed and m.get('chapters') and embedded_chapters(m) != listed:
+            report['problems'].append('the master\'s chapters differ from the listing\'s description '
+                                      '(--chapters-from-listing takes the listing\'s)')
     if a.rematrix:
         colr = colour_box(tmp)
         tags = (uv.get('color_space'), uv.get('color_transfer'), uv.get('color_primaries'))
@@ -259,6 +360,12 @@ def deliver(a):
     if subprocess.run(['ffmpeg', '-v', 'error', '-xerror', '-i', tmp, '-f', 'null', '-'],
                       capture_output=True).returncode:
         report['problems'].append('the upload does not decode cleanly')
+    if a.reference:
+        if a.ref_at is None:
+            raise SystemExit('--reference needs --ref-at (where the clip starts in the film, seconds)')
+        info, p = compare_reference(tmp, a.reference, a.ref_at, a.ref_start, a.ref_frames, a.ref_tolerance)
+        report['reference'] = info
+        report['problems'] += p
     dur = float(u['format']['duration'])
     report['picture'] = dict(width=uv['width'], height=uv['height'], fps=uv.get('avg_frame_rate'), frames=uframes,
                              codec=f'{uv["codec_name"]} {uv.get("profile", "")}'.strip(), pix_fmt=uv.get('pix_fmt'),
@@ -285,14 +392,24 @@ def deliver(a):
         report['problems'] += p
     if thumbs and len(thumbs) != 3:
         report['notes'].append(f'{len(thumbs)} thumbnails (three to choose from are usual)')
+    for x in a.extra or []:
+        if not os.path.isfile(x):
+            report['problems'].append(f'--extra file not found: {x}')
     ok = not report['problems']
     report['result'] = 'passed' if ok else 'failed'
     if ok:
         os.replace(tmp, final)
     else:
         report['notes'].append(f'the upload stays as {os.path.basename(tmp)} until the problems are fixed')
-    with open(os.path.join(a.out, 'verification.json'), 'w', encoding='utf-8') as f:
+    rep_path = os.path.join(a.out, 'verification.json')
+    if ok and a.zip:
+        report['kit_zip'] = os.path.join(os.path.dirname(os.path.abspath(a.out)), name + '-YouTube-Kit.zip')
+    with open(rep_path, 'w', encoding='utf-8') as f:
         json.dump(report, f, indent=2, ensure_ascii=False)
+    if ok and a.zip:
+        files = [final] + ([a.listing] if a.listing else []) + thumbs + list(a.extra or []) + [rep_path]
+        write_kit_zip(report['kit_zip'], files)
+        print('kit ZIP verified:', report['kit_zip'])
     print(json.dumps(report, indent=2, ensure_ascii=False))
     return 0 if ok else 1
 
@@ -307,6 +424,17 @@ def main():
     ap.add_argument('--thumb-times', help='seconds in the master, comma separated: plain frames as thumbnails')
     ap.add_argument('--rematrix', action='store_true', help='convert BT.601 pixels to BT.709 and tag them (full encode)')
     ap.add_argument('--crf', type=int, default=15)
+    ap.add_argument('--chapters-from-listing', action='store_true',
+                    help='embed the listing\'s description chapters in the upload (the master needs none)')
+    ap.add_argument('--reference', help='source clip a stretch of the film must match (gameplay, replay, render)')
+    ap.add_argument('--ref-at', type=float, help='seconds in the film where the reference stretch starts')
+    ap.add_argument('--ref-start', type=float, default=0.0, help='seconds in the clip where the comparison starts')
+    ap.add_argument('--ref-frames', type=int, help='frames to compare (default: the rest of the clip)')
+    ap.add_argument('--ref-tolerance', type=float, default=4.0,
+                    help='largest mean difference per frame, 0-255 on 128x72 grey (default 4)')
+    ap.add_argument('--zip', action='store_true', help='after all checks pass, write and test <name>-YouTube-Kit.zip '
+                    'next to --out')
+    ap.add_argument('--extra', nargs='*', help='more files for the kit ZIP (subtitles)')
     ap.add_argument('--check-listing', help='only check this kit text')
     ap.add_argument('--duration', type=float, help='with --check-listing: the film length in seconds')
     a = ap.parse_args()

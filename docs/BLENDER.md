@@ -44,8 +44,9 @@ Example paths are placeholders in `config.linux.example.json` at the repo root.
 | `tools/blender/utblend.py` | Blender | Library: map/lights/material import, `Character`, props, weapon attach, skins |
 | `tools/blender/scene_zcheck.py` | Blender | Finds z-fighting in a scene before a long render (also as a module: `scene_zcheck.report(scene)`); uses `tools/zfight.py` |
 | `tools/map_music.py PLAN.json --out MIX.wav` | Python | Each map's own soundtrack (its LevelInfo Song) under its frames of an edit: frame-exact 48 kHz mix, crossfades at the cuts, a song shared by consecutive maps runs on; cue sheet (JSON + CSV) with song and offset per map |
-| `tools/youtube_delivery.py FILM --out DIR` | Python | Upload file + `verification.json`: -14 LUFS from the mix, AAC peak under -1 dBTP, frames, decode, fast start; checks title, tags, description chapters and thumbnails against YouTube's limits (`--check-listing` for the text only, `--rematrix` for BT.709) |
+| `tools/youtube_delivery.py FILM --out DIR` | Python | Upload file + `verification.json`: -14 LUFS from the mix, AAC peak under -1 dBTP, frames, decode, fast start; checks title, tags, description chapters and thumbnails against YouTube's limits (`--check-listing` for the text only, `--rematrix` for BT.709); `--chapters-from-listing` embeds the description's chapters, `--reference CLIP --ref-at S` compares a stretch with its source clip, `--zip` writes a tested kit ZIP |
 | `tools/flicker_check.py FRAMES_DIR` | Python | Finds frames where a surface, shadow or light blinks, over the whole picture and in small spots (after a render; any aspect; needs opencv-python) |
+| `tools/segment_cache.py JOBS.json` | Python | Renders a film in segments and redoes exactly the ones whose input files, settings or command changed (signature next to each output; `{out}` is a partial file put in place only after the command and the frame/size check pass; `--dry-run` says why, `--wait` waits for inputs another job is still rendering). A size and frame-count check alone keeps stale segments after a fix |
 | `tools/blender/scenes/face_set.py` | Blender | Stage builder (`build(...)`: map, lights, world, sky dome, moon/rim, AgX, glare) |
 | `tools/blender/scenes/my_house.py WORK [--preview]` | Blender | Example skit; writes `<WORK>/my_house.blend` + `timeline.json` |
 | `tools/blender/scenes/malcolm_yeehaw.py WORK [--preview]` | Blender | Malcolm's "Yeehaw!" taunt on CTF-Face (headless Linux pilot); writes `<WORK>/malcolm_yeehaw_ctfface.blend` |
@@ -102,7 +103,15 @@ keyed on near-black. `find_texture` resolves `pkg/name.bmp` and `pkg/Group.name.
 silently keeping the wrong face.
 
 **Weapon:** `attach_to_weapon_triangle` parents the prop with `VERTEX_3` to verts 0..2 of the character mesh. The shock rifle
-is `ASMD2pick` + `HDASMD_t` at scale 0.55 with local rotation **Z −90°**, so the barrel follows triangle edge v0→v1.
+is `ASMD2pick` + `HDASMD_t` at scale 0.55 with local rotation **`utblend.WEAPON_ROT`** (Z −90° so the barrel follows
+triangle edge v0→v1, plus a 90° roll about the barrel so the sight is on top); every scene uses it. Z −90° alone (the
+rotation used before 2026-12) holds the rifle **on its side**: the barrel points ahead, but the sight points sideways
+(measured sight-up −0.4..+0.2 in idle and rifle run poses on all five player meshes; with the roll +0.87..+0.93).
+Scenes rendered before that show the rifle on its side. Measure, don't eyeball: `utblend.weapon_pose(prop, char, frame)` gives the
+world barrel and sight directions, `check_weapon_pose(prop, char, frames)` prints `WEAPON-FLIP` for a sideways,
+upside-down or backwards weapon, and `blender -b --factory-startup --python tools\blender\check_weapon_pose.py`
+checks every player mesh in the rifle poses (`-- --rot yaw-only` shows the old rotation failing). The `...Sm`
+sequences are UT's small-weapon set; the gun swings with the arm there, so check rifles in `...Lg` poses.
 
 **Rendering:** Eevee, AgX view transform, glare via `scene.compositing_node_group` (Blender 5 API; the old
 `scene.node_tree` is gone). UT light actors come in ×0.035 (`import_lights`), with key/fill area lights that follow the active

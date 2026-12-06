@@ -86,7 +86,7 @@ for i in range(0, int(2.9 * FPS) + 1):
     ob.keyframe_insert('rotation_euler', frame=F(t))
 gun = ub.import_prop(os.path.join(MESHES, 'ASMD2pick.npz'), {1: ub.find_texture('Botpack', 'ASMD_t')}, 'JohnsonShock', scale=0.55)
 ub.attach_to_weapon_triangle(gun, johnson)
-gun.rotation_euler = Euler((0, 0, math.radians(-90)))     # barrel along the weapon-triangle edge (as in my_house.py)
+gun.rotation_euler = ub.WEAPON_ROT.copy()     # barrel along the weapon-triangle edge, sight on top
 
 # Lauren: walks up to the lever, Chat2 on the line, Thrust = pull, Breath1, Wave to the camera
 T_WALK0, T_WALK1, T_LINE, T_PULL = 2.4, 4.0, 4.1, 5.85

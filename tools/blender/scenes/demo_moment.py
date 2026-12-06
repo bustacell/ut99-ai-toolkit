@@ -206,7 +206,7 @@ for n, (pid, tr) in enumerate(sorted(tracks.items(), key=lambda kv: int(kv[0])))
     ch.obj['ut_name'] = tr.name
     g = ub.import_prop(os.path.join(MESH, 'ASMD2pick.npz'), GUN_TEX, f'p{pid}_gun', scale=0.55)
     ub.attach_to_weapon_triangle(g, ch)
-    g.rotation_euler = Euler((0, 0, math.radians(-90)))
+    g.rotation_euler = ub.WEAPON_ROT.copy()    # barrel ahead, sight on top
     chars[pid] = (ch, g, tr)
 
 

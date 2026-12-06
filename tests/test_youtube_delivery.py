@@ -104,6 +104,65 @@ class Delivery(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(out2, 'film_youtube.partial.mp4')))
         self.assertFalse(os.path.exists(os.path.join(out2, 'film_youtube.mp4')))
 
+    def test_listing_chapters_reference_clip_and_kit_zip(self):
+        d = tempdir(self)
+        master = os.path.join(d, 'film.mp4')
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24:d=36', '-f', 'lavfi',
+                        '-i', 'sine=frequency=440:sample_rate=48000:duration=36', '-c:v', 'libx264', '-pix_fmt',
+                        'yuv420p', '-c:a', 'aac', '-shortest', master], check=True)
+        clip = os.path.join(d, 'clip.mp4')        # seconds 20-24 of the film, as the "source recording"
+        subprocess.run(['ffmpeg', '-v', 'error', '-ss', '20', '-i', master, '-t', '4', '-an', '-c:v', 'libx264',
+                        '-crf', '12', clip], check=True)
+        kit = os.path.join(d, 'kit.txt')
+        with open(kit, 'w', encoding='utf-8') as f:
+            f.write(KIT.format(chapters='00:00 Intro\n00:12 Fractal = map\n00:24 Face'))
+        srt = os.path.join(d, 'film.en.srt')
+        with open(srt, 'w', encoding='utf-8') as f:
+            f.write('1\n00:00:01,000 --> 00:00:02,000\nHello\n')
+        out = os.path.join(d, 'up')
+        args = [os.path.join(TOOLS, 'youtube_delivery.py'), master, '--out', out, '--listing', kit,
+                '--chapters-from-listing', '--thumb-times', '1,2,3', '--reference', clip]
+        r = run(args + ['--ref-at', '20', '--zip', '--extra', srt])
+        with open(os.path.join(out, 'verification.json'), encoding='utf-8') as f:
+            rep = json.load(f)
+        self.assertEqual(rep['result'], 'passed', r.stdout + r.stderr)
+        self.assertEqual(rep['embedded_chapters'], 3)
+        self.assertEqual(Y.embedded_chapters(Y.probe(os.path.join(out, 'film_youtube.mp4'))),
+                         [(0, 'Intro'), (12, 'Fractal = map'), (24, 'Face')])
+        self.assertEqual(rep['reference']['frames'], 96)
+        self.assertLess(rep['reference']['max_difference'], 4)
+        import zipfile
+        with zipfile.ZipFile(rep['kit_zip']) as z:
+            self.assertIsNone(z.testzip())
+            self.assertEqual(sorted(z.namelist()), sorted(['film_youtube.mp4', 'kit.txt', 'film_thumb1.jpg',
+                             'film_thumb2.jpg', 'film_thumb3.jpg', 'film.en.srt', 'verification.json']))
+        # the same clip placed three seconds off is caught, and no kit ZIP is written
+        os.remove(rep['kit_zip'])
+        out2 = os.path.join(d, 'up2')
+        run(args[:3] + [out2] + args[4:] + ['--ref-at', '17', '--zip'])
+        with open(os.path.join(out2, 'verification.json'), encoding='utf-8') as f:
+            rep = json.load(f)
+        self.assertEqual(rep['result'], 'failed')
+        self.assertTrue(any(p.startswith('reference: frame') for p in rep['problems']), rep['problems'])
+        self.assertFalse(os.path.exists(os.path.join(d, 'film-YouTube-Kit.zip')))
+
+    def test_master_chapters_that_disagree_with_the_listing_are_reported(self):
+        d = tempdir(self)
+        master = os.path.join(d, 'film.mp4')
+        meta = Y.chapter_metadata([(0, 'Intro'), (10, 'Wrong'), (24, 'Face')], 36, os.path.join(d, 'm.txt'))
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24:d=36', '-f', 'lavfi',
+                        '-i', 'sine=frequency=440:sample_rate=48000:duration=36', '-f', 'ffmetadata', '-i', meta,
+                        '-map', '0', '-map', '1', '-map_chapters', '2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
+                        '-c:a', 'aac', '-shortest', master], check=True)
+        kit = os.path.join(d, 'kit.txt')
+        with open(kit, 'w', encoding='utf-8') as f:
+            f.write(KIT.format(chapters='00:00 Intro\n00:12 Fractal\n00:24 Face'))
+        out = os.path.join(d, 'up')
+        run([os.path.join(TOOLS, 'youtube_delivery.py'), master, '--out', out, '--listing', kit])
+        with open(os.path.join(out, 'verification.json'), encoding='utf-8') as f:
+            rep = json.load(f)
+        self.assertTrue(any('differ from the listing' in p for p in rep['problems']), rep['problems'])
+
 
 if __name__ == '__main__':
     unittest.main()

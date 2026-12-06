@@ -90,6 +90,9 @@ Conventions you will need (details in `docs/BLENDER.md` section 3):
   compare them: flicker never shows in a single still. Any `Shadow buffer full` in the log means missing shadows:
   raise `eevee.shadow_pool_size` until a test of the heaviest spot logs none. Check that the camera never turns more
   than a few degrees per frame (it flips when it looks straight down) and key it with quaternions.
+- A film rendered in pieces: list them in a jobs file and run `python tools\segment_cache.py jobs.json` (see the
+  script). It skips a segment only when the bytes of its inputs, its settings and its command are unchanged, so a fixed
+  plate or script never leaves a stale segment in the master.
 - **After every long render:** `python tools\flicker_check.py FRAMES_DIR`, then look at the frames it names next to
   their neighbours before you assemble anything.
 - Then the final render in the background. The render scripts are resumable (they skip finished frames); say how
@@ -119,7 +122,10 @@ Conventions you will need (details in `docs/BLENDER.md` section 3):
   loudness and peak of the encoded AAC (re-encoded lower when the peak goes above -1 dBTP), frame count, full decode,
   fast start, title / description / tag limits, chapter lines (00:00 first, at least 3, each at least 10 s, or YouTube
   shows none), thumbnail size. `--check-listing kit.txt` checks only the text. Films piped from RGB frames carry no
-  colour tags: the report says so; `--rematrix` converts them to BT.709 (a full encode).
+  colour tags: the report says so; `--rematrix` converts them to BT.709 (a full encode). `--chapters-from-listing`
+  embeds the description's chapters (the master needs none; without it, master chapters that differ from the
+  listing are reported). `--reference <clip> --ref-at <s>` compares a stretch that must match its source (gameplay at
+  game speed, a replay) frame by frame. `--zip --extra <film.srt>` writes the tested kit ZIP next to the folder.
 
 ## Key traps (all solved, don't rediscover them)
 

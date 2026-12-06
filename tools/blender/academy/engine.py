@@ -222,7 +222,7 @@ for aid, a in cast.items():
     if a.get('gun', True):
         gun = ub.import_prop(os.path.join(MESH, 'ASMD2pick.npz'), GUN_TEX, f'c_{aid}_gun', scale=0.55)
         ub.attach_to_weapon_triangle(gun, ch)
-        gun.rotation_euler = Euler((0, 0, math.radians(-90)))
+        gun.rotation_euler = ub.WEAPON_ROT.copy()    # barrel ahead, sight on top
     chars[aid] = (ch, gun)
 
     # facing

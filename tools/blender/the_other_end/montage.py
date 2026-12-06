@@ -95,7 +95,7 @@ def build(name, preview):
             weapon = utblend.import_prop(str(ASSETS / 'meshes' / 'ASMD2pick.npz'),
                                          {1: skin}, actor.obj.name + ' • Shock Rifle', scale=.55)
             utblend.attach_to_weapon_triangle(weapon, actor)
-            weapon.rotation_euler.z = math.radians(-90)
+            weapon.rotation_euler = utblend.WEAPON_ROT.copy()    # barrel ahead, sight on top
     if name == 'face':
         # The stock globe texture normally lives in the remote sky zone.
         bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=58,

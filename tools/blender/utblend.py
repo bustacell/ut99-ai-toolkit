@@ -445,6 +445,45 @@ def attach_to_weapon_triangle(prop, char):
     prop.matrix_parent_inverse.identity()
 
 
+# Axes of the outside-view shock rifle (ASMD2pick) in the object space import_prop gives it: the barrel points along
+# +Y (Unreal -Y), the sight up along +Z. Characters face Blender +X at rotation 0 (_mesh_to_blender).
+WEAPON_MUZZLE, WEAPON_SIGHT, CHAR_FORWARD = (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (1.0, 0.0, 0.0)
+# Rotation for ASMD2pick on the weapon triangle: Z -90 deg turns the barrel along the triangle, the 90 deg roll about the
+# barrel puts the sight on top. Z -90 alone holds the rifle on its side (sight sideways, measured up -0.4..+0.2 in idle
+# and run poses on all five player meshes; with the roll +0.87..+0.93).
+WEAPON_ROT = Euler((0.0, math.radians(90), math.radians(-90)))
+
+
+def weapon_pose(prop, char, frame, muzzle=WEAPON_MUZZLE, sight=WEAPON_SIGHT):
+    """World directions of an attached weapon's barrel and sight at `frame`, and how they sit on the character:
+    `up` = sight . world Z (1 = level and upright, below 0 = upside down), `ahead` = barrel . the character's facing
+    (1 = straight ahead, below 0 = pointing backwards)."""
+    bpy.context.scene.frame_set(int(frame))
+    dg = bpy.context.evaluated_depsgraph_get()
+    m = prop.evaluated_get(dg).matrix_world.to_3x3().normalized()
+    face = (char.obj.evaluated_get(dg).matrix_world.to_3x3().normalized() @ Vector(CHAR_FORWARD)).normalized()
+    mz = (m @ Vector(muzzle)).normalized()
+    up = (m @ Vector(sight)).normalized()
+    return dict(frame=int(frame), muzzle=[round(v, 4) for v in mz], sight=[round(v, 4) for v in up],
+                up=round(up.z, 4), ahead=round(mz.dot(face), 4))
+
+
+def check_weapon_pose(prop, char, frames, min_up=0.4, min_ahead=0.0, muzzle=WEAPON_MUZZLE, sight=WEAPON_SIGHT):
+    """Catch an upside-down, sideways or backwards weapon before rendering: measure the attached prop at `frames`
+    (pick frames where the character holds the weapon normally: idle, ...Lg run/walk/fire, strafe; not death, taunt or
+    the ...Sm small-weapon set, where the gun swings with the arm; run cycles swing the barrel to ~0.2 ahead) and
+    print WEAPON-FLIP for each frame whose sight points down or barrel points away from the character's facing.
+    Returns the failing frames (empty = fine). A different weapon mesh needs its own muzzle and sight axes."""
+    bad = []
+    for f in frames:
+        r = weapon_pose(prop, char, f, muzzle, sight)
+        if r['up'] < min_up or r['ahead'] < min_ahead:
+            print(f"WEAPON-FLIP {prop.name} frame {r['frame']}: sight up {r['up']:+.2f} (>= {min_up}), "
+                  f"barrel ahead {r['ahead']:+.2f} (>= {min_ahead}), barrel {r['muzzle']}, sight {r['sight']}")
+            bad.append(r)
+    return bad
+
+
 def _fcurves(action):
     if hasattr(action, 'fcurves') and action.fcurves is not None:
         try:
