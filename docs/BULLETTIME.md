@@ -33,6 +33,9 @@ Rebuild after changing the classes: close UT, delete `System\DemoDirector.u`, `u
 - **Camera clearance**: `plan_slomo0.Occupancy` only accepts points near places where players stood (weak test: it only
   rejects space nobody reached). DDCam's wall trace is the real guard; actors (flags) are not traced. Close paths
   (r 210-320 uu) read far better than wide ones (players look small at r 600).
+- **Time fades, pop-outs and titles in film seconds, not demo seconds.** Anything keyed to demo time stretches with the
+  slow motion: a 0.35 s shrink becomes 5 s of shrinking figures at 0.07x, and a 2 s title would stay 100 s at 0.02x.
+  Key it to the film's own clock (frames of the edit), or make it instant (UT removes a capped flag carrier at once).
 - Test on your machine first: `tools\tests\Test-Freeze.ps1 -Demo <demo> -T <combo t> -Combo "x,y,z"`, then
   `python tests\freeze_motion.py <clip>` (share of changing frames, update intervals).
 

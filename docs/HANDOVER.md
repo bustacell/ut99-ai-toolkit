@@ -133,7 +133,9 @@ output, AMF "HQ" (~78 Mbit/s), path `C:/Games/UTVideo/recordings` (forward slash
 13g. **Scan mode:** `Set-UTVideoMode.ps1 scan` (640x480, 500 fps cap: finer rich data at 32x) plus `$env:UT_MINIMIZED=1`
     keeps UT minimized and unfocused, so the PC stays usable during long scans. `Set-UTVideoMode.ps1 render` before
     recording (OBS needs the visible 1920x1080 window). Keep Windows awake for overnight jobs:
-    `Keep-AwakeWhile.ps1 UnrealTournament` (or `blender`) in a hidden pwsh.
+    `Keep-AwakeWhile.ps1 UnrealTournament` (or `blender`) in a hidden pwsh. If minimized scans keep failing at the start
+    (no watcher line, timeouts), run them with the window visible: another scanner saw D3D11 playback stall in a
+    minimized window on many demos, while this toolkit's scans ran minimized at 32x without it. Visible is the fallback.
 
 ### PowerShell / tooling
 14. **File names with `[ ]` are wildcards in PowerShell.** Always use `-LiteralPath` for Set-Content, Get-Content,

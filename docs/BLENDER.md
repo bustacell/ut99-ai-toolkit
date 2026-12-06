@@ -44,7 +44,7 @@ Example paths are placeholders in `config.linux.example.json` at the repo root.
 | `tools/blender/utblend.py` | Blender | Library: map/lights/material import, `Character`, props, weapon attach, skins |
 | `tools/blender/scene_zcheck.py` | Blender | Finds z-fighting in a scene before a long render (also as a module: `scene_zcheck.report(scene)`); uses `tools/zfight.py` |
 | `tools/map_music.py PLAN.json --out MIX.wav` | Python | Each map's own soundtrack (its LevelInfo Song) under its frames of an edit: frame-exact 48 kHz mix, crossfades at the cuts, a song shared by consecutive maps runs on; cue sheet (JSON + CSV) with song and offset per map |
-| `tools/youtube_delivery.py FILM --out DIR` | Python | Upload file + `verification.json`: -14 LUFS from the mix, AAC peak under -1 dBTP, frames, decode, fast start; checks title, tags, description chapters and thumbnails against YouTube's limits (`--check-listing` for the text only, `--rematrix` for BT.709); `--chapters-from-listing` embeds the description's chapters, `--reference CLIP --ref-at S` compares a stretch with its source clip, `--zip` writes a tested kit ZIP |
+| `tools/youtube_delivery.py FILM --out DIR` | Python | Upload file + `verification.json`: -14 LUFS from the mix, AAC peak under -1 dBTP, frames, decode, fast start; checks title, tags, description chapters and thumbnails against YouTube's limits (`--check-listing` for the text only, `--rematrix` for BT.709); `--chapters-from-listing` embeds the description's chapters, `--reference CLIP --ref-at S` compares a stretch with its source clip, `--zip` writes a tested kit ZIP; a per-frame picture scan fails dropped black frames and lists one-frame brightness blips (`--no-picture-scan` skips it) |
 | `tools/flicker_check.py FRAMES_DIR` | Python | Finds frames where a surface, shadow or light blinks, over the whole picture and in small spots (after a render; any aspect; needs opencv-python) |
 | `tools/segment_cache.py JOBS.json` | Python | Renders a film in segments and redoes exactly the ones whose input files, settings or command changed (signature next to each output; `{out}` is a partial file put in place only after the command and the frame/size check pass; `--dry-run` says why, `--wait` waits for inputs another job is still rendering). A size and frame-count check alone keeps stale segments after a fix |
 | `tools/blender/scenes/face_set.py` | Blender | Stage builder (`build(...)`: map, lights, world, sky dome, moon/rim, AgX, glare) |
@@ -178,11 +178,20 @@ camera. On an iGPU, 1280×720 at 12 samples takes 7–13 s per frame and 1920×1
   that time; cut the path at teleports and respawns (one step of several metres), or a straight streak crosses the
   level; hide a trail while it is near zero length (the bevel cap renders as a blob). When only changed values are
   keyed, hold the old value on the frame before each change: Bezier interpolation across the gap lets the trail creep
-  out early. `trail_ribbons.py` does all of this.
+  out early. `trail_ribbons.py` does all of this. At a teleporter after a long fall the last demo sample before the
+  jump can sit 10-15 m above the portal (5-10 updates per second at 35 m/s): a trail cut there ends in mid-air, so
+  extend the fall along its ballistic arc down to the portal before the cut.
 - **4K EEVEE: one Blender process per GPU.** Two processes rendering 4K on one GPU ran out of VRAM: some frames came
   out black and the compositor's Glare dropped out on others, without an error. At 1080p two processes were fine.
   Long unattended renders also stall now and then without exiting. `render_guard.py` restarts on a stall and
-  re-renders black frames; keep `--workers 1` at 4K.
+  re-renders black frames; keep `--workers 1` at 4K. The final check over the whole video is the picture scan in
+  `youtube_delivery.py` (dropped black frames, one-frame brightness blips).
+- **A locked screen ends GPU rendering on Windows.** Keep-awake (`ES_DISPLAY_REQUIRED`, `render_guard.py`,
+  `Keep-AwakeWhile.ps1`) stops the display from switching off, but when the session is locked by hand or a remote
+  desktop disconnects, Blender loses its OpenGL context (`WGL_ARB_extensions_string` missing; the Vulkan backend fails
+  too) until the desktop is unlocked. Leave unattended renders on an unlocked local session.
+- **Don't encode 4K with x264 while 4K Blender renders run.** Under that combined memory load x264 failed with
+  `malloc failed`. Finish the render, then encode (or encode at 1080p meanwhile).
 - Linux CPU renders, seated poses, magenta checks and YouTube loudness for the Literal Voice Pack skits:
   [LINUX-FINDINGS.md](LINUX-FINDINGS.md) (Vol. 1), [LVPS-VOL2-FINDINGS.md](LVPS-VOL2-FINDINGS.md) (Vol. 2), [LVPS-VOL3-FINDINGS.md](LVPS-VOL3-FINDINGS.md) (Vol. 3) and [LVPS-VOL4-FINDINGS.md](LVPS-VOL4-FINDINGS.md) (Vol. 4; Windows resume is [LVPS-VOL4-WINDOWS.md](LVPS-VOL4-WINDOWS.md)).
   Yearbook portraits, close-up crops, 12 fps clips and showcase loudness: [BOT-YEARBOOK-FINDINGS.md](BOT-YEARBOOK-FINDINGS.md). 9:16 Shorts (safe zone, full-bleed fill, loudness): [BOT-YEARBOOK-SHORTS.md](BOT-YEARBOOK-SHORTS.md).

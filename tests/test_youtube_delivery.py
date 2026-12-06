@@ -73,8 +73,48 @@ class Listing(unittest.TestCase):
         self.assertTrue(any('101 characters' in x for x in p), p)
 
 
+class PictureFaults(unittest.TestCase):
+    def test_dropped_black_frames_but_not_fades_or_ends(self):
+        luma = [16] * 3 + [90] * 5 + [16] + [90] * 5 + [16, 16] + [90] * 3 + [16] * 10 + [90] * 3 + [16] * 2
+        runs, _ = Y.picture_faults(luma)
+        self.assertEqual(runs, [(8, 1), (14, 2)])     # the 10-frame black card and the black start/end pass
+
+    def test_a_quick_dip_between_shots_is_no_drop(self):
+        # measured on a real film: the picture ramps down, one black frame, the next shot (a cut, not a fault)
+        self.assertEqual(Y.picture_faults([41.0, 33.0, 26.3, 21.1, 17.5, 32.7, 32.8, 33.0])[0], [])
+        self.assertEqual(Y.picture_faults([33.0, 33.1, 32.9, 33.0, 17.5, 32.7, 32.8, 33.0])[0], [(4, 1)])
+
+    def test_one_frame_blip_but_not_a_cut(self):
+        luma = [80, 80, 80, 86, 80, 80, 120, 120, 120, 76, 120, 120]
+        _, blips = Y.picture_faults(luma)
+        self.assertEqual(blips, [(3, 6.0), (9, -44.0)])   # the cut 80 -> 120 at frame 6 is not a blip
+
+    def test_eval_rate(self):
+        self.assertAlmostEqual(Y.eval_rate('30000/1001'), 29.97, 2)
+        self.assertEqual(Y.eval_rate(None), 0.0)
+        self.assertEqual(Y.eval_rate('0/0'), 0.0)
+
+
 @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'FFmpeg not installed')
 class Delivery(unittest.TestCase):
+    def test_a_dropped_black_frame_fails_a_fade_passes(self):
+        d = tempdir(self)
+        master = os.path.join(d, 'film.mp4')
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24:d=4', '-f', 'lavfi',
+                        '-i', 'sine=frequency=440:sample_rate=48000:duration=4', '-vf',
+                        "drawbox=enable='eq(n,40)':c=black:t=fill,fade=t=out:st=3:d=1", '-c:v', 'libx264',
+                        '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', master], check=True)
+        out = os.path.join(d, 'up')
+        run([os.path.join(TOOLS, 'youtube_delivery.py'), master, '--out', out])
+        with open(os.path.join(out, 'verification.json'), encoding='utf-8') as f:
+            rep = json.load(f)
+        self.assertEqual(rep['result'], 'failed')
+        self.assertEqual(rep['picture_scan']['black_drops'], [{'at': '1.67 s (frame 40)', 'frames': 1}])
+        self.assertTrue(any('black frame' in p for p in rep['problems']), rep['problems'])
+        run([os.path.join(TOOLS, 'youtube_delivery.py'), master, '--out', out, '--no-picture-scan'])
+        with open(os.path.join(out, 'verification.json'), encoding='utf-8') as f:
+            self.assertEqual(json.load(f)['result'], 'passed')
+
     def test_small_film_is_delivered_and_verified(self):
         d = tempdir(self)
         master = os.path.join(d, 'film.mp4')

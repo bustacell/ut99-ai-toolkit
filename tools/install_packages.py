@@ -11,7 +11,7 @@ line "<GUID>=<file name>" in Cache\cache.ini, so nothing in System\ is replaced 
   python tools\install_packages.py --list                                   only show what is missing and what is cached
 
 Downloads happen only with --redirect, and only from the address you give: ask the user first (the toolkit's rule is
-"ask before every download"). It sends one request at a time with a pause between them (--delay, default 20-40 s) and
+"ask before every download"). It sends one request at a time with a pause between them (--delay, default 30-60 s) and
 stops at once on HTTP 429. Every file is checked before it is installed: a UT package with the expected GUID (read from
 its header) and the expected size. A wrong version is never installed. cache.ini is backed up into backups\ before the
 first change.
@@ -182,7 +182,7 @@ def main(argv=None):
     ap.add_argument("--missing", help="missing list (default runtime\\missing_packages.json)")
     ap.add_argument("--source", help="folder with package files you already have (plain or .uz)")
     ap.add_argument("--redirect", help="redirect server base URL; <file>.uz is downloaded from it (ask first)")
-    ap.add_argument("--delay", type=float, nargs=2, default=(20.0, 40.0), metavar=("MIN", "MAX"),
+    ap.add_argument("--delay", type=float, nargs=2, default=(30.0, 60.0), metavar=("MIN", "MAX"),
                     help="seconds between two downloads (random in this range)")
     ap.add_argument("--list", action="store_true", help="only list what is missing and what is already cached")
     a = ap.parse_args(argv)

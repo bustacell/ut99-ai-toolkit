@@ -30,6 +30,12 @@ render) is compared frame by frame: --ref-frames frames of the upload from --ref
 stretch that slipped, froze or was encoded wrong, which frame counts alone don't. Without --ref-frames, the whole clip
 from --ref-start is compared.
 
+Picture scan (skip with --no-picture-scan): one pass measures every frame's mean brightness on a 320x180 copy (a
+4K film of a few minutes takes seconds). One or two black frames between normal ones fail the delivery: a render frame
+that dropped to black (VRAM ran out, the GPU context was lost) and that nobody sees until they watch it. Fades and
+black cards are longer and pass. Single frames brighter or darker than both neighbours (a light or glare that dropped
+out for a frame) are listed as notes, since intended flashes look the same; tools\flicker_check.py finds small spots.
+
 --zip: after every check has passed, DIR\..\<master name>-YouTube-Kit.zip holds the upload, the listing, the
 thumbnails, the --extra files (subtitles) and verification.json, stored uncompressed, tested and only then renamed
 from a .partial file.
@@ -41,6 +47,7 @@ YouTube shows untagged HD as BT.709, so colours shift slightly. The report says 
 import argparse, json, os, re, shutil, subprocess, sys, zipfile
 
 LUFS, PEAK_MAX, LUFS_TOL = -14.0, -1.0, 1.0
+BLACK_YAVG, BLIP_LUMA = 18.0, 3.0      # picture scan: "black" below this mean brightness; blip above this one-frame jump
 TITLE_MAX, DESC_MAX, TAGS_MAX = 100, 5000, 500
 STAMP = re.compile(r'^\s*(?:(\d+):)?(\d{1,2}):(\d{2})\s+(\S.*)$')
 
@@ -254,6 +261,54 @@ def compare_reference(upload, ref, at, ref_start=0.0, frames=None, tolerance=4.0
     return info, p
 
 
+def eval_rate(rate):
+    """'30000/1001' -> 29.97; None or '0/0' -> 0."""
+    try:
+        num, _, den = (rate or '0/0').partition('/')
+        return float(num) / float(den or 1)
+    except (ValueError, ZeroDivisionError):
+        return 0.0
+
+
+def frame_luma(path):
+    """Mean brightness (YAVG of signalstats, 0-255) of every frame, measured on a 320x180 copy: one fast pass."""
+    out = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-map', '0:v:0', '-vf',
+                          'scale=320:180:flags=area,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-',
+                          '-f', 'null', '-'], capture_output=True, text=True, check=True).stdout
+    return [float(x) for x in re.findall(r'lavfi\.signalstats\.YAVG=([\d.]+)', out)]
+
+
+def picture_faults(luma, black=BLACK_YAVG, blip=BLIP_LUMA, max_black_run=2):
+    """(black_runs, blips) in a list of per-frame brightness values.
+    black_runs: [(first frame, length)] of at most max_black_run black frames that cut into a steady picture: a frame
+      dropped to black (VRAM ran out, a lost GPU context). Not reported: black cards (longer), black at the very start
+      or end, and a quick dip to black between shots, where the picture already ramps down before it (the step into
+      black must be at least 3x the step before it, and the frames on both sides clearly above black).
+    blips: [(frame, change)] of single frames brighter or darker than both neighbours by more than `blip` while the two
+      neighbours agree with each other: a light or a glare pass that dropped out for one frame. A cut changes the
+      brightness once and is no blip. Intended one-frame flashes show up here too, so blips are reported, not failed."""
+    runs, i, n = [], 0, len(luma)
+    while i < n:
+        if luma[i] < black:
+            j = i
+            while j < n and luma[j] < black:
+                j += 1
+            if 0 < i and j < n and j - i <= max_black_run and luma[i - 1] >= black + 6 and luma[j] >= black + 6:
+                before = abs(luma[i - 1] - luma[i - 2]) if i >= 2 else 0.0
+                if luma[i - 1] - luma[i] > 3 * before:
+                    runs.append((i, j - i))
+            i = j
+        else:
+            i += 1
+    blips = []
+    for k in range(1, n - 1):
+        a, b, c = luma[k - 1], luma[k], luma[k + 1]
+        if abs(a - c) <= blip / 2 and abs(b - a) > blip and abs(b - c) > blip and (b - a) * (b - c) > 0 \
+                and min(a, c) >= black:
+            blips.append((k, round(b - (a + c) / 2, 1)))
+    return runs, blips
+
+
 def write_kit_zip(path, files):
     """Stored ZIP of `files`, tested (CRC of every member) before it replaces `path`."""
     names = [os.path.basename(f) for f in files]
@@ -360,6 +415,20 @@ def deliver(a):
     if subprocess.run(['ffmpeg', '-v', 'error', '-xerror', '-i', tmp, '-f', 'null', '-'],
                       capture_output=True).returncode:
         report['problems'].append('the upload does not decode cleanly')
+    if not a.no_picture_scan:
+        luma = frame_luma(tmp)
+        fps = eval_rate(uv.get('avg_frame_rate'))
+        runs, blips = picture_faults(luma)
+        at = lambda f: f'{f / fps:.2f} s (frame {f})' if fps else f'frame {f}'   # noqa: E731
+        report['picture_scan'] = dict(frames=len(luma), black_drops=[dict(at=at(f), frames=k) for f, k in runs],
+                                      one_frame_blips=[dict(at=at(f), change=d) for f, d in blips[:20]],
+                                      blip_count=len(blips))
+        for f, k in runs:
+            report['problems'].append(f'picture: {k} black frame(s) at {at(f)} between normal frames '
+                                      '(a dropped render frame?)')
+        if blips:
+            report['notes'].append(f'picture: {len(blips)} one-frame brightness blip(s), first at {at(blips[0][0])}: '
+                                   'a light or glare that dropped out, unless it is an intended flash (see picture_scan)')
     if a.reference:
         if a.ref_at is None:
             raise SystemExit('--reference needs --ref-at (where the clip starts in the film, seconds)')
@@ -435,6 +504,8 @@ def main():
     ap.add_argument('--zip', action='store_true', help='after all checks pass, write and test <name>-YouTube-Kit.zip '
                     'next to --out')
     ap.add_argument('--extra', nargs='*', help='more files for the kit ZIP (subtitles)')
+    ap.add_argument('--no-picture-scan', action='store_true',
+                    help='skip the per-frame brightness scan (dropped black frames, one-frame blips)')
     ap.add_argument('--check-listing', help='only check this kit text')
     ap.add_argument('--duration', type=float, help='with --check-listing: the film length in seconds')
     a = ap.parse_args()
