@@ -135,6 +135,49 @@ def file_name(entry):
     return file_names(entry)[0]
 
 
+# --- old UT installs ---------------------------------------------------------------------------------------------
+UT_DIRS = ("System", "Maps", "Textures", "Sounds", "Music")
+
+
+def read_cache_ini_names(path):
+    """GUID (upper case) -> file name, from a cache.ini."""
+    out = {}
+    with open(path, encoding="latin-1") as f:
+        for line in f:
+            s = line.strip()
+            if len(s) > 33 and s[32] == "=" and all(c in "0123456789abcdefABCDEF" for c in s[:32]):
+                out[s[:32].upper()] = s[33:]
+    return out
+
+
+def index_ut_install(root):
+    """{GUID: (path, real file name)} of every package in another UT install (an old backup, a friend's copy):
+    Cache\\<GUID>.uxx named through its cache.ini, plus System/Maps/Textures/Sounds/Music. Only reads it."""
+    out = {}
+    cache = os.path.join(root, "Cache")
+    ini = os.path.join(cache, "cache.ini")
+    if os.path.isfile(ini):
+        for g, n in read_cache_ini_names(ini).items():
+            p = os.path.join(cache, g + ".uxx")
+            if os.path.isfile(p):
+                out[g] = (p, n)
+    for sub in UT_DIRS:
+        d = os.path.join(root, sub)
+        if not os.path.isdir(d):
+            continue
+        for fn in os.listdir(d):
+            if not fn.lower().endswith(PKG_EXTS):
+                continue
+            p = os.path.join(d, fn)
+            try:
+                g = package_guid(p)
+            except OSError:
+                continue
+            if g and g not in out:
+                out[g] = (p, fn)
+    return out
+
+
 # --- getting a file ----------------------------------------------------------------------------------------------
 def find_local(source, fname):
     for name in (fname, fname + ".uz"):
@@ -184,6 +227,13 @@ def main(argv=None):
     ap.add_argument("--redirect", help="redirect server base URL; <file>.uz is downloaded from it (ask first)")
     ap.add_argument("--delay", type=float, nargs=2, default=(30.0, 60.0), metavar=("MIN", "MAX"),
                     help="seconds between two downloads (random in this range)")
+    ap.add_argument("--source-ut", action="append", default=[], metavar="UT_DIR",
+                    help="another UT install to take packages from by GUID (its Cache, System, Maps, ...); repeatable")
+    ap.add_argument("--from-config", action="store_true",
+                    help="also use config.json's packageSources (UT installs) as --source-ut")
+    ap.add_argument("--demo", action="append", default=[], help="only the packages of this demo (file name without .dem)")
+    ap.add_argument("--unrealarchive", action="store_true",
+                    help="look up what is still missing on unrealarchive.org and fetch it from its own mirrors (ask first)")
     ap.add_argument("--list", action="store_true", help="only list what is missing and what is already cached")
     a = ap.parse_args(argv)
 
@@ -197,8 +247,21 @@ def main(argv=None):
     ucc = os.path.join(ddconfig.UT, "System", "ucc.exe")
     have = read_cache_ini(cache_ini)
 
+    if a.from_config:
+        a.source_ut += [ddconfig._abs(p) for p in ddconfig.CFG.get("packageSources", [])]
+    ut_index = {}
+    for root in a.source_ut:
+        if os.path.isdir(root):
+            for g, v in index_ut_install(root).items():
+                ut_index.setdefault(g, v)
+        else:
+            print(f"(skipping {root}: not there)")
+    wanted = {d.lower() for d in a.demo}
+
     todo = []
     for key, e in sorted(load_missing(missing_file).items(), key=lambda kv: kv[1].get("size", 0)):
+        if wanted and not wanted & {d.lower() for d in e["demos"]}:
+            continue
         guid = (e.get("guid") or "").upper()
         done = guid and guid in have and os.path.isfile(os.path.join(cache, guid + ".uxx"))
         print(f"{'cached ' if done else 'MISSING'} {file_name(e):40} {guid or '(GUID unknown)':32} "
@@ -208,8 +271,9 @@ def main(argv=None):
     if a.list or not todo:
         print(f"{len(todo)} to install.")
         return 0
-    if not (a.source or a.redirect):
-        ap.error("give --source and/or --redirect to install them")
+    if not (a.source or a.redirect or ut_index or a.unrealarchive):
+        ap.error("give --source, --source-ut/--from-config, --unrealarchive and/or --redirect to install them")
+    ua_work = os.path.join(ddconfig.ROOT, "runtime", "unrealarchive")
 
     backed_up = False
     ok, failed = 0, []
@@ -245,7 +309,23 @@ def main(argv=None):
                 failed.append((fname, "GUID unknown (the demo log had no USES line for it)"))
                 continue
             try:
-                src, fname = fetch(names)
+                if guid in ut_index:                 # this exact version from another UT install
+                    src, real = ut_index[guid]
+                    if not real.lower().endswith(".uxx"):
+                        fname = real
+                else:
+                    src, fname = fetch(names) if (a.source or a.redirect) else (None, None)
+                if not src and a.unrealarchive:
+                    import unrealarchive
+                    ua_name = e.get("fname") or ""
+                    if not ua_name or ua_name.lower().endswith(".uxx"):
+                        ua_name = e["pkg"] + ".uxx"          # extension unknown: any file of that name
+                    try:
+                        src, fname = unrealarchive.fetch(ua_name, lambda p: check_package(p, guid, size) == "", ua_work)
+                    except unrealarchive.RateLimited:
+                        print("  unrealarchive: HTTP 429 (too many requests): stopping.")
+                        failed.append((names[0], "rate limited"))
+                        break
                 if not src:
                     failed.append((names[0], "not found (tried " + ", ".join(names) + ")"))
                     continue

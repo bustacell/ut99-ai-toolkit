@@ -22,7 +22,7 @@ import os
 import re
 import sys
 
-from ddconfig import ME, SCANS, find_demo
+from ddconfig import ME, SCANS, find_demo, server_ok
 
 HS = re.compile(r"^(.*) put a bullet through (.*)'s head\.$")
 BOTS = {"Aryss", "Alarik", "Dessloch", "Cryss"}
@@ -84,7 +84,7 @@ def main():
     everyone = "--all-players" in args
     args = [a for a in args if not a.startswith("--")]
     out = []
-    logs = sorted(glob.glob(os.path.join(glob.escape(SCANS), "*.rich.log")))
+    logs = [p for p in sorted(glob.glob(os.path.join(glob.escape(SCANS), "*.rich.log"))) if server_ok(p)]
     for path in logs:
         demo = os.path.basename(path)[:-len(".rich.log")]
         hs, pos_t, pos, deaths = scan(path)

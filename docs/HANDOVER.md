@@ -59,7 +59,8 @@ accurate in time-based mode), `pause` (toggle), `spectate`, `firstperson`, `view
 `viewclass`, `setaccel`, `followmycam`, `demopanel`. Full list: `_downloads\udemo-src\Readme.txt` section 7.
 
 **Our exec commands:** `ddstatus`, `ddplayers`, `ddhud 0|1` (0 = blank HUD + no console lines = clean), `ddmark <s>`,
-`ddbeamfix 0|1` (zero-ping beam fix, on by default, trap 47), `ddflagfix 0|1` (ghost flag fix, on by default, trap 52), `ddbeams 0|1` (effects / beam log).
+`ddbeamfix 0|1` (zero-ping beam fix, on by default, trap 47), `ddflagfix 0|1` (ghost flag fix, on by default, trap 52), `ddsolid 0|1` (translucent players drawn solid, trap 58),
+`ddbeams 0|1` (effects / beam log).
 
 **Recording (Render-Clip):** seek to start minus 2 s (x speed), pause, set camera, slomo and HUD, verify with `ddstatus`
 (view, behind, paused), then OBS StartRecord, wait 0.8 s, read OBS `outputDuration` and unpause. Record until demo t >
@@ -267,6 +268,31 @@ output, AMF "HQ" (~78 Mbit/s), path `C:/Games/UTVideo/recordings` (forward slash
     `Cache\<GUID>.uxx` + `cache.ini` after checking the GUID in the package header and the size. It never replaces
     anything in `System\`, so other versions keep working. `ucc decompress` always writes into `System\`, whatever
     the working folder: the tool moves a same-named file aside for that moment.
+54. **Old UT installs are the best package source.** An old install (a backup of the PC you played on back then) has
+    every package its servers sent you in exactly that version: Cache\<GUID>.uxx named by its cache.ini, plus mods
+    copied into System\. `install_packages.py --source-ut DIR` (repeatable) or `--from-config` (config
+    `packageSources`) matches them by GUID. Scan-All does this by itself on `MISSING PACKAGES` and retries; UT names
+    only some missing packages per start, so it allows several rounds per demo. `--unrealarchive` (config
+    `packageUnrealArchive: true`, an opt-in to downloads) looks up what is still missing on unrealarchive.org (JSON
+    search API, package page -> downloads -> its own mirrors; `tools\unrealarchive.py`) and installs only a file whose
+    GUID and size match. Maps there are often renamed (BT-X vs CTF-BT-X): only the exact file name counts.
+55. **Anti-cheat loaders ask before installing.** Demos from NPLoader servers make UT show a Yes/No window ("The server
+    is requesting installation of 'NPLoaderLL_vNN.dll'"), which stalls a scan. The demo needs that loader version's
+    DLL in System\. It is native code: never click Yes unattended; ask the user, and take the DLL from their own old
+    install if they agree.
+56. **Server origin of a demo.** No header field says which server a demo came from, but server names travel in the
+    recording (GameReplicationInfo, Nexgen serverName/altServerName, TeamSpeak bridges, welcome/stats messages). Network
+    data is bit-packed, so search the bytes at all 8 bit offsets: `tools\demo_servers.py` does that for the first few MB
+    and writes `output\demo-servers.json` (config `serverFamilies` = name -> regex, `serverByFolder` = fallback for a
+    folder's demos that name no server, marked `how: folder`). `ddconfig.server_ok` + config `serverAllow` keep demos
+    of other servers out of analyze_rich, rank_windows, the finders and Find-Highlights; `DD_ALL_SERVERS=1` lifts it.
+    Plain-text search found a server in about half the demos, the bit-shifted search in about two thirds.
+57. **BunnyTrack caps.** `tools\bt_caps.py` lists the BunnyTrack demos with a `flag_captured` by you (output\bt-caps.txt).
+    Many BT demos are just idling/spectating; the scan's capture events tell them apart.
+58. **BunnyTrack players are translucent in third person.** BT servers draw every player STY_Translucent so racers do
+    not hide each other. First person never shows it, but every follow, orbit or path camera shows a half-transparent
+    ghost the whole run. `ddsolid 1` (DDWatcher.SolidFix, off by default) sets translucent player pawns and their
+    weapons back to STY_Normal every tick; send it after the seek, before recording (Render-Clip `-Exec 'ddsolid 1'`).
 - `tools/plan_chain.py` is the "Chain Reaction" planner: a shock-combo best-of in three acts, each act's first
   detonation on a music drop, crane shots absorbing the slack. `tools/check_plan_deaths.py <plan>` lists the player's
   own deaths inside a plan's shots, which should not be shown unasked.

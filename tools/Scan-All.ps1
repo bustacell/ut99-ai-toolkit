@@ -41,10 +41,32 @@ foreach ($d in $Demos) {
     }
     try {
         # NPLoader/ACE servers: UT sometimes hangs at demo start ("No demo data"); a fresh start usually works
-        $try = 0; $r = $null
+        $try = 0; $r = $null; $pkgRounds = 0
         while (-not $r) {
             try { $r = & (Join-Path $PSScriptRoot 'Scan-Demo.ps1') -Demo $d -Speed $Speed }
             catch {
+                # Missing packages: install them from the UT installs in config packageSources (old backups), by
+                # exact GUID, then try again. UT is already closed here (Start-UTDemo stopped it). UT names only some
+                # missing packages per start (the next ones show after those are there), so allow several rounds.
+                if ($_.Exception.Message -like 'MISSING PACKAGES*' -and $pkgRounds -lt 8 -and $DDCfg.packageSources) {
+                    $pkgRounds++
+                    $stem = [IO.Path]::GetFileNameWithoutExtension($d)
+                    $ipArgs = @('--from-config', '--demo', $stem)
+                    if ($DDCfg.packageUnrealArchive) { $ipArgs += '--unrealarchive' }   # config opt-in: downloads
+                    $out = & python (Join-Path $PSScriptRoot 'install_packages.py') @ipArgs 2>&1
+                    if ($LASTEXITCODE -eq 0) { Add-Content $log "[$i/$($Demos.Count)] packages installed from old installs, retry $name"; continue }
+                    Add-Content $log "[$i/$($Demos.Count)] packages still missing for ${name}: $((@($out) | Where-Object { "$_" -like '*FAILED*' }) -join '; ')"
+                }
+                # A slow start (NPLoader/ACE freeze UT for 1-2 min) gets one more try with a 300 s start timeout
+                if ($_.Exception.Message -like 'Demo did not start within*' -and -not $env:DD_START_TIMEOUT) {
+                    Add-Content $log "[$i/$($Demos.Count)] retry $name with a 300 s start timeout (slow start)"
+                    Import-Module (Join-Path $PSScriptRoot 'UTDirector.psm1') -Force
+                    Stop-UT -Force; Start-Sleep 2
+                    $env:DD_START_TIMEOUT = '300'
+                    try { $r = & (Join-Path $PSScriptRoot 'Scan-Demo.ps1') -Demo $d -Speed $Speed }
+                    finally { Remove-Item Env:DD_START_TIMEOUT -ErrorAction SilentlyContinue }
+                    continue
+                }
                 $try++
                 if ($_.Exception.Message -notlike 'No demo data*' -or $try -ge 5) { throw }
                 Add-Content $log "[$i/$($Demos.Count)] retry $try $name (UT hung at startup)"

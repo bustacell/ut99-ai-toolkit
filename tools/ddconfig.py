@@ -119,3 +119,39 @@ def find_demo(name):
         raise ValueError(f"ambiguous demo name {base}: different recordings in "
                          f"{', '.join(p for p, _ in hits)}; use the ID <name>~<size>[-<hash>] or the full path")
     return hits[0][0] if hits else name
+
+
+# --- server origin -----------------------------------------------------------------------------------------------
+# tools/demo_servers.py labels each demo with the server family it was recorded on (output/demo-servers.json).
+# config "serverAllow": ["Family", ...] limits the film tools (moments, highlights, finders) to those servers, so demos
+# from another community don't mix in. Unlabelled demos stay allowed. DD_ALL_SERVERS=1 lifts the limit for one run.
+_SERVERS = None
+
+
+def demo_server(demo):
+    """Server family of a demo (ID, file name or path), or None if unknown/unlabelled."""
+    global _SERVERS
+    if _SERVERS is None:
+        p = os.path.join(OUT, "demo-servers.json")
+        try:
+            with open(p, encoding="utf-8") as f:
+                _SERVERS = json.load(f)
+        except (OSError, ValueError):
+            _SERVERS = {}
+    stem = os.path.basename(demo)
+    if stem.lower().endswith(".dem"):
+        stem = stem[:-4]
+    for suffix in (".rich.log", ".events.json"):
+        if stem.endswith(suffix):
+            stem = stem[:-len(suffix)]
+    e = _SERVERS.get(stem)
+    return e.get("server") if e else None
+
+
+def server_ok(demo):
+    """True if the film tools may use this demo (see serverAllow above)."""
+    allow = CFG.get("serverAllow")
+    if not allow or os.environ.get("DD_ALL_SERVERS") == "1":
+        return True
+    s = demo_server(demo)
+    return s is None or s in allow

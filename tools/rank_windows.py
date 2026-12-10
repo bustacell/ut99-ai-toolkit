@@ -21,7 +21,7 @@ import collections
 import json
 import os
 
-from ddconfig import ME, OUT, SCANS, demo_id
+from ddconfig import ME, OUT, SCANS, demo_id, server_ok
 
 W = {"combo": 1.6, "airkill": 1.3, "longshot": 1.2, "flagsave": 1.5, "capture": 1.0, "multikill": 0.25}
 
@@ -50,7 +50,7 @@ def main():
     by = collections.defaultdict(list)
     for e in json.load(open(a.moments, encoding="utf-8")):
         d = os.path.splitext(e["demo"])[0]
-        if (only is None or d in only) and not any(s in d for s in skip):
+        if (only is None or d in only) and not any(s in d for s in skip) and server_ok(d):
             by[d].append(e)
 
     res = []

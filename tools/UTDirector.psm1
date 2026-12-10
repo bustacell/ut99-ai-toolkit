@@ -131,11 +131,15 @@ function ConvertFrom-DDLine([string]$Line) {
     $rest = $Matches[2]
     $parts = $rest -split '\|'
     $free = @()
+    # Player names may contain "|" and "key=" ("x|t=b" broke a scan): the first value of a key wins, t is parsed safely
     foreach ($p in $parts) {
-        if ($p -match '^([a-z]+)=(.*)$') { $o[$Matches[1]] = $Matches[2] } else { $free += $p }
+        if ($p -match '^([a-z]+)=(.*)$' -and -not $o.Contains($Matches[1])) { $o[$Matches[1]] = $Matches[2] } else { $free += $p }
     }
     $o['Text'] = ($free -join '|')
-    if ($o.Contains('t')) { $o['t'] = [double]$o['t'] }
+    if ($o.Contains('t')) {
+        $tv = 0.0
+        $o['t'] = if ([double]::TryParse([string]$o['t'], [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$tv)) { $tv } else { $null }
+    }
     return [pscustomobject]$o
 }
 
@@ -233,6 +237,9 @@ function Sync-UTBinding {
 function Start-UTDemo {
     # Launch UT and play a demo. Returns when the DemoDirector watcher reports the demo level.
     param([Parameter(Mandatory)][string]$DemoPath, [double]$TimeoutSec = 90)
+    # Demos from NPLoader/ACE servers can freeze UT for 1-2 minutes at startup (not responding, idle CPU: the loader
+    # waits on something, then goes on). DD_START_TIMEOUT gives such demos more time (Scan-All retries with 300 s).
+    if ($env:DD_START_TIMEOUT) { $TimeoutSec = [double]$env:DD_START_TIMEOUT }
     $full = Resolve-DDDemo $DemoPath   # moved archives are found by file name; clear error if a demo drive is unplugged
     if ($full -notmatch '\.dem$') { throw "Not a .dem file: $full" }
     Enter-DDJob

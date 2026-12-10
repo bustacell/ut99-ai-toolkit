@@ -571,6 +571,15 @@ exec function DDFlagFix(bool bOn)
 	DDLog("FLAGFIX", "on=" $ bOn);
 }
 
+// Solid players (DDWatcher.SolidFix): "ddsolid 1" draws players that a server made translucent (BunnyTrack) normally.
+exec function DDSolid(bool bOn)
+{
+	EnsureWatcher();
+	if (Watcher != None)
+		Watcher.bSolid = bOn;
+	DDLog("SOLID", "on=" $ bOn);
+}
+
 // Log every Effects actor once (FX) and every shock beam when its data changes (BEAM); BEAMFIX lines show the fix.
 exec function DDBeams(bool bOn)
 {

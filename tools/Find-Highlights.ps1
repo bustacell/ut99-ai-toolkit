@@ -28,6 +28,17 @@ $tierRank = @('Double Kill', 'Multi Kill', 'Mega Kill', 'ULTRA KILL', 'MONSTER K
 
 function MapName([string]$demo) { (((($demo -replace '\.dem$', '') -replace '_\d\d-\d\d_\d\d-\d\d-\d\d$', '') -replace '^(CTF|DM|DOM|AS)-', '') -replace '[-_\[\]\(\)]+', ' ').Trim() }
 
+# Only demos from the servers in config serverAllow (labels: tools\demo_servers.py); DD_ALL_SERVERS=1 lifts it
+$root = Split-Path $PSScriptRoot
+$allow = @((Get-Content (Join-Path $root 'config.json') -Raw | ConvertFrom-Json).serverAllow | Where-Object { $_ })
+$labels = Join-Path $root 'output\demo-servers.json'
+if ($allow.Count -and $env:DD_ALL_SERVERS -ne '1' -and (Test-Path -LiteralPath $labels)) {
+    $srv = Get-Content -LiteralPath $labels -Raw | ConvertFrom-Json -AsHashtable
+    $Scan = @($Scan | Where-Object {
+        $e = $srv[[IO.Path]::GetFileName($_) -replace '\.events\.json$', '']
+        -not $e -or -not $e.server -or $allow -contains $e.server })
+}
+
 $moments = @()
 foreach ($file in $Scan) {
     $j = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json

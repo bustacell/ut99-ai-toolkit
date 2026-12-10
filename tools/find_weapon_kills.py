@@ -26,7 +26,7 @@ import json
 import os
 import re
 
-from ddconfig import ME, OUT, SCANS
+from ddconfig import ME, OUT, SCANS, server_ok
 
 WEAP = ["Rocket Launcher", "Flak Cannon", "Minigun", "Sniper Rifle", "Pulse Gun", "Ripper", "GES Bio Rifle",
         "Bio Rifle", "Redeemer", "Enforcer", "Shock Rifle", "Chainsaw", "Impact Hammer"]
@@ -70,7 +70,7 @@ def main():
     out, rows = {}, []
     for f in glob.glob(os.path.join(SCANS, "*.rich.log")):
         d = os.path.basename(f)[:-9]
-        if d.startswith("CTF") and not a.include_ctf:
+        if not server_ok(d) or (d.startswith("CTF") and not a.include_ctf):
             continue
         K, mydeath, names = [], [], set()
         my_id = None

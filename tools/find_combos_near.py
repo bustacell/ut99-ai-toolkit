@@ -20,7 +20,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ddconfig import DEMO_DIRS, ME, SCANS  # noqa: E402
+from ddconfig import DEMO_DIRS, ME, SCANS, server_ok  # noqa: E402
 
 
 def kv(line):
@@ -85,6 +85,8 @@ def main():
     rows = []
     for f in glob.glob(os.path.join(glob.escape(SCANS), glob.escape(a.map) + '_*.rich.log')):
         demo = os.path.basename(f)[:-len('.rich.log')] + '.dem'
+        if not server_ok(demo):
+            continue
         rows += [(r, demo) for r in scan(f, a.x, a.y, a.radius, a.all_players)]
     rows.sort(key=lambda r: r[0][0])
     if not rows:

@@ -14,7 +14,7 @@ usage: python analyze_rich.py [scan_dir] [out.json]
 import json, math, os, re, sys, glob
 from bisect import bisect_left
 
-from ddconfig import ME, SCANS, OUT
+from ddconfig import ME, SCANS, OUT, server_ok
 from kill_messages import match_kill  # all kill wordings (stock weapons, ComboGib, Enhanced Shock, kill feed)
 UU_PER_M = 52.5  # ~1 m in Unreal units (rough, for readable metrics)
 
@@ -333,6 +333,7 @@ def main():
     scan_dir = sys.argv[1] if len(sys.argv) > 1 else SCANS
     out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(OUT, "moments.json")
     files = sorted(glob.glob(os.path.join(scan_dir, "*.rich.log"))) if os.path.isdir(scan_dir) else [scan_dir]
+    files = [f for f in files if server_ok(f)]   # config serverAllow (DD_ALL_SERVERS=1: all)
     allm = []
     for f in files:
         try:

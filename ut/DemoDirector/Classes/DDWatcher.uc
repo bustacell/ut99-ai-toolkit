@@ -81,6 +81,9 @@ var bool bNoGore;
 
 // ghost flag fix (on by default, "ddflagfix 0" turns it off), see FlagFix()
 var bool bFlagFix;
+// solid players ("ddsolid 1"): some servers (BunnyTrack) draw every player translucent so racers do not hide each
+// other; in third-person shots the player then looks like a ghost. Forces the normal render style back each tick.
+var bool bSolid;
 var CTFFlag FlagHid[8];
 var float FlagBad[8];
 var CTFFlag FlagSeen[8];
@@ -631,6 +634,19 @@ function int FlagSlot(CTFFlag F)
 	return Free;
 }
 
+function SolidFix()
+{
+	local Pawn P;
+	foreach AllActors(class'Pawn', P)
+		if (P.PlayerReplicationInfo != None && !P.IsA('Spectator'))
+		{
+			if (P.Style == STY_Translucent)
+				P.Style = STY_Normal;
+			if (P.Weapon != None && P.Weapon.Style == STY_Translucent)
+				P.Weapon.Style = STY_Normal;
+		}
+}
+
 function FlagFix(float DeltaTime)
 {
 	local CTFFlag F;
@@ -768,6 +784,8 @@ event Tick(float DeltaTime)
 		BeamFix();
 	if (bFlagFix && (S == None || !S.bSeeking))
 		FlagFix(DeltaTime);
+	if (bSolid && (S == None || !S.bSeeking))
+		SolidFix();
 	if (bRich && (S == None || !S.bSeeking))
 	{
 		if (!bBasesLogged)
