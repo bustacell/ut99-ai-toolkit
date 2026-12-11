@@ -22,6 +22,7 @@ also works with **Codex** (`AGENTS.md`, same workflow), and every step also runs
 | **Demo Director** | Plays your `.dem` files in the real game, finds the best moments, films them with scripted cameras, records with OBS and cuts a frag movie to UT's own soundtrack. Film formats: beat-synced highlights, bullet time, one-take, headshots, making-of documentaries. | [below](#demo-director-frag-movies-from-your-demos), `/frag-movie` |
 | **Blender studio** | Extracts maps, character meshes, animations, skins, voices and music from your install and renders scripted scenes: skits, animated shorts, trailers, hologram and miniature map showcases, thumbnails and 9:16 Shorts. | [Blender pipeline](#blender-pipeline-scripted-scenes-from-ut-assets), [docs/BLENDER.md](docs/BLENDER.md), `/blender-studio` |
 | **Map generation** | Designs UT99 maps in Python, builds them without the UnrealEd GUI and checks them with scripted screenshots and bot playtests. | [Map generation](#map-generation-maps-from-code), [docs/MAPGEN.md](docs/MAPGEN.md), `/mapgen` |
+| **Map atlas & doctor** | Reads existing maps: top-down floor plans per level (PNG + SVG + JSON) with items, spawns, flags, teleporters, jump pads, lifts and the bots' paths, for one map or all of them; and finds why a map shows black textures (missing packages, missing textures, conflicting package versions). | [Map atlas](#map-atlas-and-map-doctor), [docs/MAPATLAS.md](docs/MAPATLAS.md) |
 
 Each module documents the traps that were already solved (`docs/`), so an agent doesn't have to find them again.
 No game content is included: the tools read it from your own UT install at run time.
@@ -67,7 +68,7 @@ pwsh -File X:\UTDD\UTDemoDirector\setup\Setup.ps1 -Player YourNick -PortableRoot
 **Option B: local.** You already have UT99 469 and OBS installed:
 ```powershell
 winget install Microsoft.PowerShell Gyan.FFmpeg Python.Python.3.12 OBSProject.OBSStudio   # whatever is missing
-python -m pip install numpy pillow
+python -m pip install numpy pillow shapely    # shapely: only for the map atlas
 git clone <repository URL from the green "Code" button> C:\UTDD    # or unzip the latest release ZIP to C:\UTDD
 pwsh -File C:\UTDD\setup\Setup.ps1 -Player YourNick -UTRoot C:\Games\UnrealTournament -DemoDirs C:\Games\UnrealTournament\Demos
 ```
@@ -355,6 +356,18 @@ python tools\mapgen\temple.py "$w\temple.t3d"                                   
 ```
 (The full temple example also renders its own skybox in Blender; see the doc.)
 Pipeline, brush and lighting rules, and the traps: [docs/MAPGEN.md](docs/MAPGEN.md).
+
+## Map atlas and map doctor
+
+Floor plans of any map you have, and a check of what a map needs:
+```powershell
+python tools\mapatlas\map_atlas.py CTF-Face            # output\atlas\CTF-Face\: one PNG + SVG per level, and the JSON
+python tools\mapatlas\map_atlas.py --all --prefix CTF- # every CTF map in Maps\ and the download cache
+python tools\mapatlas\map_doctor.py CTF-SomeMap        # missing packages, missing textures, version conflicts
+```
+Both only read map files. With Claude Code, just ask ("make floor plans of my DM maps", "why is this map black?").
+If a tool can't do what you need yet, ask your agent to build on it: the JSON has everything the sheets show.
+Details and traps: [docs/MAPATLAS.md](docs/MAPATLAS.md).
 
 ## Checks before a long job, and tests
 

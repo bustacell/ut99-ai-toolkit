@@ -44,7 +44,7 @@ if (-not $FromDemo -and ($Rerecord -or -not (Test-Path -LiteralPath $demo) -or
     Send-UTCommand 'slomo 1' -SettleMs 300      # GameSpeed may hold a scan's saved slomo (see Playtest-Map.ps1)
     if ($Bots) { Send-UTCommand "addbots $Bots" -SettleMs 2000 }
     # demorec takes a name relative to System; keep the file out of UT\Demos
-    $rel = [IO.Path]::GetRelativePath($sys, $demo) -replace '\.dem$', ''
+    $rel = (Get-UTRelativePath $sys $demo) -replace '\.dem$', ''
     Send-UTCommand "demorec $rel" -SettleMs 500
     Start-Sleep $RecordSec
     Send-UTCommand 'stopdemo' -SettleMs 1500

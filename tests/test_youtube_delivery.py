@@ -203,6 +203,31 @@ class Delivery(unittest.TestCase):
             rep = json.load(f)
         self.assertTrue(any('differ from the listing' in p for p in rep['problems']), rep['problems'])
 
+    def test_a_slightly_short_mix_keeps_every_frame_and_a_far_short_one_is_reported(self):
+        d = tempdir(self)
+        master = os.path.join(d, 'film.mp4')
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24:d=4', '-f', 'lavfi',
+                        '-i', 'sine=frequency=440:sample_rate=48000:duration=4', '-c:v', 'libx264', '-pix_fmt',
+                        'yuv420p', '-c:a', 'aac', '-shortest', master], check=True)
+        # 0.11 s short, as the chapter parts of a real film came out: -shortest used to cut 6 frames here
+        short = os.path.join(d, 'short.wav')
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=3.89',
+                        '-ac', '2', short], check=True)
+        out = os.path.join(d, 'up')
+        run([os.path.join(TOOLS, 'youtube_delivery.py'), master, '--mix', short, '--out', out])
+        with open(os.path.join(out, 'verification.json'), encoding='utf-8') as f:
+            rep = json.load(f)
+        self.assertEqual(rep['picture']['frames'], 96)
+        self.assertFalse([p for p in rep['problems'] if 'frames' in p], rep['problems'])
+        # a mix two seconds short is a broken mix, not rounding: reported
+        far = os.path.join(d, 'far.wav')
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=1',
+                        '-ac', '2', far], check=True)
+        run([os.path.join(TOOLS, 'youtube_delivery.py'), master, '--mix', far, '--out', out])
+        with open(os.path.join(out, 'verification.json'), encoding='utf-8') as f:
+            rep = json.load(f)
+        self.assertTrue(any('shorter than the picture' in p for p in rep['problems']), rep['problems'])
+
 
 if __name__ == '__main__':
     unittest.main()

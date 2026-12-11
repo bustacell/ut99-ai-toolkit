@@ -8,7 +8,8 @@
 param(
     [Parameter(Mandatory)][string]$Demo,
     [double]$Speed = 32,
-    [switch]$KeepGameOpen
+    [switch]$KeepGameOpen,
+    [string]$OutDir   # where .events.json and .rich.log go (default output\scans); a demo elsewhere stays where it is
 )
 $ErrorActionPreference = 'Stop'
 $inv = [Globalization.CultureInfo]::InvariantCulture
@@ -17,8 +18,8 @@ Import-Module (Join-Path $PSScriptRoot 'UTDirector.psm1') -Force
 . (Join-Path $PSScriptRoot 'DDConfig.ps1')
 $demoPath = Resolve-DDDemo $Demo   # throws "EXTERNAL DRIVE NOT CONNECTED: ..." when a demo folder is unreachable
 $name = Get-DDDemoId $demoPath    # file name, or "<name>~<size>" when another recording has the same name
-$outDir = Join-Path $DDOut 'scans'
-New-Item -ItemType Directory -Force $outDir | Out-Null
+$scanDir = if ($OutDir) { $OutDir } else { Join-Path $DDOut 'scans' }
+[void][IO.Directory]::CreateDirectory($scanDir)
 
 [void](Start-UTDemo $demoPath)
 # Heavy demos (NPLoader/ACE servers) freeze UT for ~10 s right after the watcher appears; keys posted meanwhile are
@@ -150,7 +151,7 @@ $result = [ordered]@{
 # raw rich lines (positions, balls, combos, shots, deaths) for tools\analyze_rich.py
 $richTags = '^DemoDirector: DD\|(POS|BALLEND|COMBO|SHOT|DEATH|FLAGBASE|PID|STR|MSG)\|'
 $lines.ToArray() | Where-Object { $_ -match $richTags } | ForEach-Object { $_.Substring(17) } |
-    Set-Content -LiteralPath (Join-Path $outDir "$name.rich.log") -Encoding UTF8
-$outFile = Join-Path $outDir "$name.events.json"
+    Set-Content -LiteralPath (Join-Path $scanDir "$name.rich.log") -Encoding UTF8
+$outFile = Join-Path $scanDir "$name.events.json"
 $result | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $outFile -Encoding UTF8
 [pscustomobject]@{ demo = $name; length = $total; wallSec = $result.wallSeconds; events = $events.Count; kills = @($events.ToArray() | Where-Object type -eq 'kill').Count; file = $outFile }

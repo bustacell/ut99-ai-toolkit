@@ -20,8 +20,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install numpy, OpenCV and Pillow (map check, flicker check, delivery)
-        run: python -m pip install numpy opencv-python-headless pillow
+      - name: Install numpy, OpenCV, Pillow and Shapely (map check, flicker check, delivery, map atlas)
+        run: python -m pip install numpy opencv-python-headless pillow shapely
 
       - name: Install FFmpeg (delivery test)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg

@@ -9,7 +9,7 @@ Import-Module (Join-Path $PSScriptRoot '..\UTDirector.psm1') -Force
 $sys = Join-Path $DDUT 'System'
 $log = Join-Path $sys 'UnrealTournament.log'
 if (Get-UTProcess) { Stop-UT }
-$rel = [IO.Path]::GetRelativePath($sys, (Resolve-Path -LiteralPath $Demo).Path)
+$rel = Get-UTRelativePath $sys ((Resolve-Path -LiteralPath $Demo).Path)
 $exec = Join-Path $env:TEMP 'dd-timedemo.txt'
 Set-Content $exec "ddautoclose 1`r`ntimedemo 1`r`ndemoplay $rel" -Encoding Ascii
 $p = Start-Process (Join-Path $sys 'UnrealTournament.exe') -WorkingDirectory $sys -PassThru `

@@ -4,7 +4,8 @@ An AI toolkit for Unreal Tournament 99 with three modules: the Demo Director (th
 music-synced frag movies), the Blender studio (scenes rendered from UT's own assets) and map generation (maps from
 code, `docs/MAPGEN.md`). Each module is a skill: the Demo Director workflow is `/frag-movie`
 (`.claude/skills/frag-movie/SKILL.md`), the Blender studio is `/blender-studio` (`.claude/skills/blender-studio/`)
-and map generation is `/mapgen` (`.claude/skills/mapgen/`). `docs/HANDOVER.md` has the architecture and ~30 traps already solved; check it
+and map generation is `/mapgen` (`.claude/skills/mapgen/`). Reading existing maps (top-down floor plans per level
+with items, spawns and bot paths; why a map shows black textures) is `docs/MAPATLAS.md` (`tools/mapatlas/`). `docs/HANDOVER.md` has the architecture and ~30 traps already solved; check it
 before debugging. Settings (nickname, UT folder, demo folders, OBS, portable tool folders) are in `config.json`,
 which `setup/Setup.ps1` creates. Scripted scenes rendered in Blender from UT's own assets (skits, taunt movies,
 demo moments with free cameras) are in `tools/blender/`; read `docs/BLENDER.md` first. Headless Linux notes,

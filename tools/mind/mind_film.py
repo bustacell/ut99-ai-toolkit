@@ -271,6 +271,12 @@ def nearest(frames, t):
     return frames[k]
 
 
+def frame_file(d, n):
+    # a capture is PNG, or JPEG after Shoot-MindSequence.ps1 -CompressJpg; take whichever exists
+    stem = os.path.join(d, 'frames', '%05d' % n)
+    return stem + '.png' if os.path.exists(stem + '.png') else stem + '.jpg'
+
+
 def render(k):
     seg, mind = G['seg'], G['mind']
     t = seg['from'] + k / seg['fps'] * seg['speed']
@@ -279,7 +285,7 @@ def render(k):
         halves = []
         for j, i in enumerate(seg['bots']):
             ft, n, line = nearest(G['frames'][j], t)
-            png = os.path.join(seg['dirs'][j], 'frames', '%05d.png' % n)
+            png = frame_file(seg['dirs'][j], n)
             halves.append(S.compose(png, lambda d, w, h, line=line, i=i: overlay_duel_half(
                 d, w, h, seg, mind, t, line, k, i)))
         w, h = halves[0].size
@@ -295,7 +301,7 @@ def render(k):
         img = Image.alpha_composite(img, S.halo(over, w, h))
     else:
         ft, n, line = nearest(G['frames'][0], t)
-        png = os.path.join(seg['dirs'][0], 'frames', '%05d.png' % n)
+        png = frame_file(seg['dirs'][0], n)
         fn = overlay_meet if seg['kind'] == 'meet' else overlay_belief
 
         def draw(d, w, h):

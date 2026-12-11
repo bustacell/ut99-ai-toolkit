@@ -51,7 +51,10 @@ $ok = $true
 function Say($m) { Write-Host $m }
 function Bad($m) { Write-Host "  [missing] $m" -ForegroundColor Red; $script:ok = $false }
 function Good($m) { Write-Host "  [ok] $m" -ForegroundColor Green }
-function Rel([string]$p) { [IO.Path]::GetRelativePath($Root, $p) }   # stored relative in portable mode
+function Rel([string]$p) {   # stored relative in portable mode (GetRelativePath is PowerShell 7 only; Setup also runs in 5.1)
+    $base = [IO.Path]::GetFullPath($Root).TrimEnd('\') + '\'
+    ([Uri]::UnescapeDataString((New-Object Uri $base).MakeRelativeUri((New-Object Uri ([IO.Path]::GetFullPath($p)))).ToString())).Replace('/', '\')
+}
 
 $bin = @()
 if ($PortableRoot) {

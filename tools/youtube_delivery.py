@@ -174,7 +174,9 @@ def two_pass_filter(src, tp):
     m = json.loads(r.stderr[r.stderr.rfind('{'):r.stderr.rfind('}') + 1])
     keys = dict(measured_I='input_i', measured_TP='input_tp', measured_LRA='input_lra',
                 measured_thresh='input_thresh', offset='target_offset')
-    return base + ''.join(f':{k}={m[v]}' for k, v in keys.items()) + ':linear=true,aresample=48000'
+    # apad: -shortest ends the upload at the shorter stream; a sound a fraction of a second shorter than the picture
+    # (float rounding of the chapter parts) would cut the last frames, so the sound is padded with silence instead
+    return base + ''.join(f':{k}={m[v]}' for k, v in keys.items()) + ':linear=true,aresample=48000,apad'
 
 
 def moov_first(path):
@@ -341,6 +343,10 @@ def deliver(a):
     frames = count_frames(a.master)
     tagged = v.get('color_space') not in (None, 'unknown')
     report = dict(master=os.path.basename(a.master), upload=os.path.basename(final), problems=[], notes=[])
+    # the padding above hides only a small shortfall; a sound clearly shorter than the picture is a broken mix
+    sound_len, picture_len = float(probe(src)['format']['duration']), float(m['format']['duration'])
+    if sound_len < picture_len - 2.0:
+        report['problems'].append(f'the sound is {picture_len - sound_len:.2f} s shorter than the picture')
     vopt = ['-c:v', 'copy']
     if a.rematrix:
         # the tags go onto the frames (setparams): output options alone left primaries and transfer unspecified, and

@@ -23,6 +23,7 @@ New-Item -ItemType Directory -Force $OutDir | Out-Null
 $OutDir = (Resolve-Path -LiteralPath $OutDir).Path
 $sys = Join-Path $DDUT 'System'
 if (Get-UTProcess) { Stop-UT }
+Clear-UTRunningMarker   # a leftover System\Running.ini opens the "Recovery Mode" wizard instead of the match
 Sync-UTBinding
 $log = Join-Path $sys 'UnrealTournament.log'
 $gameClass = @{ CTF = 'Botpack.CTFGame'; DM = 'Botpack.DeathMatchPlus' }[$Game]
@@ -50,7 +51,7 @@ Send-UTCommand 'fire' -SettleMs 1500
 Send-UTCommand 'suicide' -SettleMs 500
 Start-Sleep 3
 $demo = Join-Path $OutDir "$Name.dem"
-Send-UTCommand ('demorec ' + ([IO.Path]::GetRelativePath($sys, $demo) -replace '\.dem$', '')) -SettleMs 500
+Send-UTCommand ('demorec ' + ((Get-UTRelativePath $sys $demo) -replace '\.dem$', '')) -SettleMs 500
 Send-UTCommand 'behindview 1', 'viewclass Bot' -SettleMs 300
 Start-Sleep $Seconds
 Send-UTCommand 'stopdemo' -SettleMs 1500

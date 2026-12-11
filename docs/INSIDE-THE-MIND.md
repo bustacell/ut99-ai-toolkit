@@ -16,7 +16,7 @@ belief vs reality with an in-engine ghost, a split-view duel with the nerve test
 | `S` | every 0.1 s per bot | state (`GetStateName()`), orders + order object, health, location, view rotation, `Destination`, `MoveTarget` (+ location), the actor it faces, enemy, enemy location, `LastSeenPos`/`LastSeenTime`, line of sight, attitude (0 fear, 1 hate, 2 ignore, 3 friendly), `RelativeStrength`, weapon + weapon state |
 | `BOT` | first sight of a bot, and again whenever skill/aggressiveness change | team, skill, aggressiveness, combat style, accuracy, strafing, camping rate, jumpy, favourite weapon, class; name LAST |
 | `STATE` / `ENEMY` / `ORDERS` | on change (polled every tick) | from, to |
-| `VOICE` | the bot's repeat-filter message changed | voice message type + id |
+| `VOICE` | the bot's repeat-filter message changed | voice message type + id. The number is an index into the speaking bot's own voice pack (`otherstring(n)` of its `VoicePack` class); the same index means different lines in different packs, so read the pack's source before naming a line |
 | `GOAL` | `GoalString` changed | Epic's own debug text ("Ambush ... path there", "attract check", "Nothing cool, so camp") |
 | `COMBO` | the bot's shock rifle entered `ComboMove` | enemy, skill (attempt odds in `ShockRifle.uc`: `FRand() < 0.3 + 0.35 * skill`) |
 | `KILL` | `ScoreKill` | killer, victim (used for the alignment) |
@@ -29,6 +29,8 @@ Ids are PlayerIDs (`p<n>`), the same ids the demo scan uses in `POS`/`DEATH`/`PI
 .\tools\Build-DDMind.ps1                                   # UT must be closed
 .\tools\mapgen\Playtest-Map.ps1 -Map CTF-Coret -Bots 6 -Seconds 130 -Mutator 'DDMind.DDMind' -Record
 #   -Mutator replaces the default InstaGib: standard weapons + the logger. Use 'Botpack.InstaGibDM,DDMind.DDMind' for both.
+#   For combo-heavy telemetry (COMBO lines) stack 'Botpack.ShockArena,DDMind.DDMind': shock combos come up without waiting for
+#   shock rifle pickups, so a short match yields many more COMBO events.
 #   Copy the MIND lines out of System\UnrealTournament.log right away (the next UT start overwrites it).
 .\tools\Scan-Demo.ps1 -Demo <recordings\mapgen\<map>-bots.dem>   # then MOVE the scan files out of output\scans
 python tools\mind\mind_align.py mind.log <demo>.rich.log mind.json
@@ -104,6 +106,21 @@ and other in one frame; `swing=200` gives a reverse shot behind the other), `sid
 off centre. Output: `.ddpath.txt` (send before the shot), `.cam` (the `ddcam mode=path` args), `.check.json`. A
 two-shot only exists while the bots see each other; when that window is short, cut to a separate reverse shot.
 cam_check's `inside` flag is a false positive under open sky; clearance and line of sight are what count.
+- `static_best`: one still camera for the whole beat, for 3D overlays that must not move. It is fitted over every key
+  that uses it (the pre-roll too, when it is the first beat): every anchor in frame with a clear line to its head and
+  body at every sampled moment. When nothing fits it backs off and widens the lens, says so, and renders with that lens.
+- `point: [x, y, z]` on any beat is a third anchor (a belief ghost, a hitbox to show): a clear line to it is a rule,
+  framing it is a cost (`point_frame`, default 0.75 of the half fov). The camera aims partly at it (`point_mix`, default
+  0.3 of the way from the players' focus) and backs off until it fits with the players: aiming between the players
+  alone let a fixed point drift out of frame while they ran away from it. The last ~0.3 s of a beat already glides
+  towards the next beat's subject; if the point must stay to the very end, start the next beat that much later.
+- Framing the other player is a cost too. `two`/`side` back off on their own when the pair is too far apart for the
+  lens (up to `max_dist`, default 4x `dist`), but a pair that still does not fit is dropped from the picture without an
+  error. **Read `out_of_frame` in `.check.json` (also printed) before shooting:** it lists every span where an anchor
+  the beat asks for leaves the frame. The clearance report alone said "0 fails" for a two-shot that lost one player
+  for 1.7 s in the game.
+- Shoot a planned path with `Shoot-MindSequence.ps1 -Cam "<.cam contents>" -Timeline <.ddpath.txt>`: the time column
+  sends the keys at the right demo time. `Render-Path.ps1` is for paused static scenes and sends lines as they are.
 
 Game sound: `tools\mind\mind_sound.py` uses every source sound at most once (an earlier version cut a grain at every
 onset and the grains overlapped: each shot was heard several times, a stutter). Real speed (>= 0.85x) resamples;
@@ -123,6 +140,16 @@ again on the whole film makes levels jump and pump.
 Rendering: `ddcam ... pose=1` logs `DD|POSE|t=..|loc=x,y,z|rot=pitch,yaw,roll|fov=..|frame=..` for every applied
 view. `python tools\mind\mind_overlay.py mind.json frame.png out.png --t <demo s> --bot <id> --pose "<POSE fields>"`
 draws one bot's state, route, last-seen ghost and the real enemy over a frame.
+
+World overlays, `tools\mind\mind_ar.py`, drawn through the same camera pose (`cam_for(pose, w, h)`):
+`draw_hitbox` is the bot's collision cylinder (radius 17, half-height 39, from the bot classes' defaults) with the
+headshot slice above 0.62 of the half-height (the sniper rifle's rule; the shock rifle has none); `draw_shock_sphere`
+is a blast at its real radius (70 for a ball, 250 for a combo). Composite with `tools\mind\mind_glow.py`
+(`halo_composite(frame, overlay_rgba, vig=vignette(h, w))`): halo, vignette and alpha blend in 8-bit OpenCV, a few
+times faster per 1080p frame than float NumPy and within 3 levels of it. Code plates: `tools\mind\code_card.py
+SOURCE.uc --start N --lines 18 --hl 7,8 --title ... --out card.png` (a clip: `render_clip()`); render only the toolkit's own `.uc`
+files, never the game's source. Pick the overlay frames by distance: a bot 300 uu away gives a readable cylinder, one
+at 50 uu fills the frame.
 
 ## 3. Traps found
 

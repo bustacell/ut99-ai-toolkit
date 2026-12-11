@@ -44,7 +44,7 @@ if ($Record) {
     $recDir = Join-Path $PSScriptRoot '..\..\recordings\mapgen'
     New-Item -ItemType Directory -Force $recDir | Out-Null
     $demo = Join-Path (Resolve-Path $recDir).Path "$Map-bots.dem"
-    Send-UTCommand ("demorec " + ([IO.Path]::GetRelativePath($sys, $demo) -replace '\.dem$', '')) -SettleMs 500
+    Send-UTCommand ("demorec " + ((Get-UTRelativePath $sys $demo) -replace '\.dem$', '')) -SettleMs 500
 }
 Send-UTCommand 'behindview 1', 'viewclass Bot' -SettleMs 300
 Start-Sleep ([math]::Max(5, $Seconds - 15))

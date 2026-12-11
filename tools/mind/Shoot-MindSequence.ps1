@@ -14,7 +14,8 @@
 #>
 param([Parameter(Mandatory)][string]$Demo, [Parameter(Mandatory)][double]$From, [Parameter(Mandatory)][double]$To,
       [int]$Fps = 60, [Parameter(Mandatory)][string]$Cam, [string]$Ghost = '', [double]$Slomo = 0.04,
-      [string]$Timeline, [Parameter(Mandatory)][string]$Out)
+      [string]$Timeline, [Parameter(Mandatory)][string]$Out,
+      [switch]$CompressJpg)   # convert the PNG frames to JPEG (q95) when the shoot ends: ~8x less disk per frame
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..\UTDirector.psm1') -Force
 . (Join-Path $PSScriptRoot '..\DDConfig.ps1')
@@ -25,7 +26,7 @@ $shots = Join-Path $sys 'Screenshots'
 $log = Join-Path $sys 'UnrealTournament.log'
 $frames = Join-Path $Out 'frames'
 New-Item -ItemType Directory -Force $frames | Out-Null
-Get-ChildItem -LiteralPath $frames -Filter *.png | Remove-Item
+Get-ChildItem -LiteralPath $frames -File | Where-Object { $_.Extension -in '.png', '.jpg' } | Remove-Item
 Start-UTDemo $Demo | Out-Null
 [void](Invoke-UTSeek ([math]::Max(0, $From - 1.5)))
 Send-UTCommand 'ddhud 0', 'ddghost off', 'slomo 0.3', "ddcam $Cam" -SettleMs 300
@@ -76,4 +77,9 @@ if ($files.Count -ne $lines.Count) { Write-Warning "screenshots $($files.Count) 
 $n = [math]::Min($files.Count, $lines.Count)
 for ($i = 0; $i -lt $n; $i++) { Move-Item -LiteralPath $files[$i].FullName (Join-Path $frames ('{0:D5}.png' -f $i)) }
 $lines[0..($n - 1)] | Set-Content -LiteralPath (Join-Path $Out 'frames.txt') -Encoding ASCII
+if ($CompressJpg -and $n -gt 0) {
+    # frames_to_jpg.py reads <Out>\frames\*.png, writes the .jpg next to each and deletes the PNG (needs Pillow)
+    & python (Join-Path $PSScriptRoot 'frames_to_jpg.py') $Out
+    if ($LASTEXITCODE -ne 0) { throw "frames_to_jpg.py failed for $Out" }
+}
 [pscustomobject]@{ out = $Out; frames = $n; seconds = [math]::Round(((Get-Date) - $t0).TotalSeconds) }

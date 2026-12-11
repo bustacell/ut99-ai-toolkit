@@ -199,6 +199,17 @@ function Invoke-UTRecoveryDialog {
     return $true
 }
 
+function Get-UTRelativePath {
+    # Path of $To relative to the folder $From. [IO.Path]::GetRelativePath exists only in PowerShell 7 (.NET Core);
+    # Windows PowerShell 5.1 (powershell.exe) lacks it. Uri does the same job on both; UnescapeDataString undoes its
+    # %20 / %5B escapes, so names with spaces and brackets (DM-Deck16][) come back as plain text.
+    param([Parameter(Mandatory)][string]$From, [Parameter(Mandatory)][string]$To)
+    $base = [IO.Path]::GetFullPath($From).TrimEnd('\') + '\'
+    $target = [IO.Path]::GetFullPath($To)
+    $rel = (New-Object Uri $base).MakeRelativeUri((New-Object Uri $target)).ToString()
+    return ([Uri]::UnescapeDataString($rel)).Replace('/', '\')
+}
+
 function Clear-UTRunningMarker {
     # UT writes System\Running.ini while it runs and deletes it on a clean exit. A leftover file (UT killed, crashed,
     # PC lost power) makes the next start open the "Recovery Mode" wizard instead of the game. Deleting it before a
@@ -247,7 +258,7 @@ function Start-UTDemo {
     Clear-UTRunningMarker
     Sync-UTBinding
     # demoplay path relative to System so UT finds it regardless of DemoPaths
-    $rel = [IO.Path]::GetRelativePath($UTSystem, $full)
+    $rel = Get-UTRelativePath $UTSystem $full
     if ($rel -match '\s') { throw "Demo path must not contain spaces: $rel" }
     # ddautoclose: some demos open a window by themselves (server rules browser) that swallows the command key
     Set-Content (Join-Path $Runtime 'start.txt') "ddautoclose 1`r`ndemoplay $rel" -Encoding Ascii

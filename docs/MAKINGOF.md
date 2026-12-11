@@ -76,6 +76,9 @@ number it speaks against `facts.json` and stops the build if one changed. If a n
   - `thumbs2.py` adds marker-style lettering with curved arrows ("ME", "THE AI", "WOKE UP TO THIS").
   - Text over a darkened screenshot looked like any AI thumbnail and was rejected. A staged scene with a joke was
     not.
+  - Check every candidate at phone size before delivery: `python tools\thumb_qa.py sheet.png a.png b.png c.png
+    --duration 12:34` puts them side by side at 320x180 with YouTube's duration pill in the bottom-right corner.
+    Anything that sits under the pill or is unreadable at that size has to move.
 - Short, `short.py [--sheet]`, 1080x1920 at 60 fps, 30 s.
   - It opens on the 9:16 thumbnail (`short\thumb_9x16.png`, the monitor rectangle measured in `SCREEN`) and zooms
     into its monitor. The monitor becomes the real footage of the same frame.

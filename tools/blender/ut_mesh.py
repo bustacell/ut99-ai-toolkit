@@ -113,7 +113,7 @@ class Package:
             flags = r.u32()
             size = r.idx()
             off = r.idx() if size > 0 else 0
-            self.exports.append(dict(cls=cls, name=self.names[oname], flags=flags, size=size, off=off))
+            self.exports.append(dict(cls=cls, name=self.names[oname], flags=flags, size=size, off=off, outer=pkg))
 
     def obj_name(self, ref):
         if ref < 0:
