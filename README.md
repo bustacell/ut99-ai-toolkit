@@ -11,6 +11,9 @@
 > Maps, textures, sounds and music are extracted from *your* install at run time and never redistributed. Unreal
 > Tournament is © Epic Games, Inc. This is an unofficial fan project, not affiliated with or endorsed by Epic Games.
 > See [NOTICE.md](NOTICE.md).
+>
+> **⚠ It changes your UT install** (packages, maps, INI files): run it on a separate copy of UT, or back yours up
+> first. Details in the warning below.
 
 Tools, game-side code and documented recipes that let an AI coding agent work with **Unreal Tournament 99**: play and
 analyse your demos, film them, render whole scenes from the game's own assets, and build maps from code. Everything is
@@ -23,9 +26,22 @@ also works with **Codex** (`AGENTS.md`, same workflow), and every step also runs
 | **Blender studio** | Extracts maps, character meshes, animations, skins, voices and music from your install and renders scripted scenes: skits, animated shorts, trailers, hologram and miniature map showcases, thumbnails and 9:16 Shorts. | [Blender pipeline](#blender-pipeline-scripted-scenes-from-ut-assets), [docs/BLENDER.md](docs/BLENDER.md), `/blender-studio` |
 | **Map generation** | Designs UT99 maps in Python, builds them without the UnrealEd GUI and checks them with scripted screenshots and bot playtests. | [Map generation](#map-generation-maps-from-code), [docs/MAPGEN.md](docs/MAPGEN.md), `/mapgen` |
 | **Map atlas & doctor** | Reads existing maps: top-down floor plans per level (PNG + SVG + JSON) with items, spawns, flags, teleporters, jump pads, lifts and the bots' paths, for one map or all of them; and finds why a map shows black textures (missing packages, missing textures, conflicting package versions). | [Map atlas](#map-atlas-and-map-doctor), [docs/MAPATLAS.md](docs/MAPATLAS.md) |
+| **UTSoccer** | An 11 v 11 bot football game type with a TV-style broadcast (line-ups, scorebug, goal replays, set pieces, penalty shootout) and Shock Rifle chaos, plus a stadium built from DM-Deck16][. | [docs/SOCCER.md](docs/SOCCER.md) |
 
 Each module documents the traps that were already solved (`docs/`), so an agent doesn't have to find them again.
 No game content is included: the tools read it from your own UT install at run time.
+
+> [!WARNING]
+> **This toolkit changes your UT99 installation. Use a separate copy of UT, or at least back it up first.**
+> It writes packages into `System\` (DemoDirector, the mods you build), edits `UnrealTournament.ini` and `User.ini`,
+> saves generated maps into `Maps\`, compiles with `ucc` and starts and stops the game by itself. An agent that
+> experiments can leave a broken package, a wrong default player class or a mismatched file behind, and online
+> servers can refuse a client whose packages differ from theirs.
+>
+> The safe way: copy your whole UT folder (for example `C:\Games\UnrealTournament` to `C:\Games\UT99-Toolkit`), point
+> setup at the copy (`-UTRoot C:\Games\UT99-Toolkit`) and keep your normal install for playing online. Setup backs up
+> the config files to `backups\`, but not your packages or maps. The toolkit is provided as is, without warranty
+> (MIT license): if it breaks an install, restore your copy.
 
 **Get it:** download the ZIP of the latest release (unzip anywhere), or clone the repository if you want updates
 and to contribute. With Claude Code, open the folder and ask, e.g. `/frag-movie` or "render a Blender skit on
@@ -122,16 +138,19 @@ changing anything outside this folder and the game/OBS folders. You decide the c
 - kill messages, crosshair, name tags
 - camera style, music, length
 
-The other two modules are skills too:
+The other modules are skills too:
 - `/blender-studio` ([.claude/skills/blender-studio/SKILL.md](.claude/skills/blender-studio/SKILL.md)): asset
   extraction, pitch, scouting, probe sheets, style frames and animatics before the long render, assembly and review,
   for skits, animated shorts, demo moments with free cameras, hologram and miniature map showcases.
 - `/mapgen` ([.claude/skills/mapgen/SKILL.md](.claude/skills/mapgen/SKILL.md)): a map written as code, built with
   `ucc`, checked with screenshots, bot playtests, frame-rate checks and wall-safe flythroughs, tuned with numbers from
   your demo scans, and packaged for release.
+- `/ut-mod` ([.claude/skills/ut-mod/SKILL.md](.claude/skills/ut-mod/SKILL.md)): "build me a mod": an UnrealScript
+  mutator or game type scaffolded, compiled with `ucc` (`tools/Build-UTPackage.ps1`), tested from UT's own menus and
+  log, and packed as a release zip with a dependency check and a private-data scan (`tools/Pack-UTRelease.ps1`).
 
 **With Codex** (OpenAI): open the folder as a Codex project and ask for a frag movie, a Blender scene or a map.
-Codex reads [AGENTS.md](AGENTS.md) and the skills in `.agents/skills/` (`frag-movie`, `blender-studio`, `mapgen`),
+Codex reads [AGENTS.md](AGENTS.md) and the skills in `.agents/skills/` (`frag-movie`, `blender-studio`, `mapgen`, `ut-mod`),
 which point to the same rules (`CLAUDE.md`) and the same workflows as Claude Code, so both stay in sync.
 
 ## Manual use

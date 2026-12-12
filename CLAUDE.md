@@ -4,7 +4,8 @@ An AI toolkit for Unreal Tournament 99 with three modules: the Demo Director (th
 music-synced frag movies), the Blender studio (scenes rendered from UT's own assets) and map generation (maps from
 code, `docs/MAPGEN.md`). Each module is a skill: the Demo Director workflow is `/frag-movie`
 (`.claude/skills/frag-movie/SKILL.md`), the Blender studio is `/blender-studio` (`.claude/skills/blender-studio/`)
-and map generation is `/mapgen` (`.claude/skills/mapgen/`). Reading existing maps (top-down floor plans per level
+map generation is `/mapgen` (`.claude/skills/mapgen/`) and UT99 mods (UnrealScript mutators and game types: scaffold,
+`tools/Build-UTPackage.ps1`, menu test, release zip) are `/ut-mod` (`.claude/skills/ut-mod/`). Reading existing maps (top-down floor plans per level
 with items, spawns and bot paths; why a map shows black textures) is `docs/MAPATLAS.md` (`tools/mapatlas/`). `docs/HANDOVER.md` has the architecture and ~30 traps already solved; check it
 before debugging. Settings (nickname, UT folder, demo folders, OBS, portable tool folders) are in `config.json`,
 which `setup/Setup.ps1` creates. Scripted scenes rendered in Blender from UT's own assets (skits, taunt movies,
@@ -27,6 +28,8 @@ character that holds or touches something: UT arms reach only ~0.40 m from shoul
 measure every grip (`PALM-MISS`), let props follow the real palm, and gate long renders behind reviewed animatics.
 INSIDE THE MIND (a bot match with the bots' real decision variables logged by the `DDMind` mutator, aligned with
 the demo and projected over in-engine frames with the exact camera pose) is in `docs/INSIDE-THE-MIND.md`.
+UTSoccer (an 11 v 11 bot football game type with a broadcast HUD, and SOC-* stadium maps sharing one pitch layout)
+is in `docs/SOCCER.md`. Never launch it with `?Class=` (UT saves that class as the default player in User.ini).
 MINIATURES (stock maps as museum models, one camera through the whole gallery without a cut) is in
 `docs/MINIATURES.md`. Read its section 2 before any camera flight over or through map geometry: the user rejects
 every clipped, brushed or dissolving wall, so keep the camera above the geometry around it with a margin, check the
@@ -43,6 +46,8 @@ reviews ask "Which moment would you replay?", not "Does this look good?" (a yes 
 Hard rules:
 - Never modify, move or delete the user's demo files or demo folders. Treat them as read-only.
 - Back up any config file before changing it (Setup.ps1 does this into `backups\`).
+- The toolkit changes the UT install it points at (packages, maps, INI files). On a user's first setup or first mod
+  build, recommend a separate copy of UT (or a backup of `System\` and `Maps\`) in one line; never touch stock packages.
 - Ask before every download. Use only the official sources in `docs/PORTABLE.md`. Never download the game or its
   music from anywhere; they come from the user's own copy.
 - Portable install: keep everything inside the portable folder. Don't install anything system-wide, don't write

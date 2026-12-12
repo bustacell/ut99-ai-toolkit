@@ -51,6 +51,11 @@ $ok = $true
 function Say($m) { Write-Host $m }
 function Bad($m) { Write-Host "  [missing] $m" -ForegroundColor Red; $script:ok = $false }
 function Good($m) { Write-Host "  [ok] $m" -ForegroundColor Green }
+Write-Host ''
+Write-Host '  WARNING: the UT99 AI Toolkit changes the UT install it is pointed at (packages in System\, maps,' -ForegroundColor Yellow
+Write-Host "  UnrealTournament.ini / User.ini). Best use a separate copy of UT, at least back it up. UT: $UTRoot" -ForegroundColor Yellow
+Write-Host '  Setup backs up the config files only. Provided as is, without warranty.' -ForegroundColor Yellow
+Write-Host ''
 function Rel([string]$p) {   # stored relative in portable mode (GetRelativePath is PowerShell 7 only; Setup also runs in 5.1)
     $base = [IO.Path]::GetFullPath($Root).TrimEnd('\') + '\'
     ([Uri]::UnescapeDataString((New-Object Uri $base).MakeRelativeUri((New-Object Uri ([IO.Path]::GetFullPath($p)))).ToString())).Replace('/', '\')
@@ -187,7 +192,7 @@ Set-IniValue $udIni 'udemo.DemoSettings' 'timing' '0'
 Good 'UT settings applied (console, borderless 1920x1080, ScrollLock channel, uDemo timing)'
 
 # DDMake.ini = UnrealTournament.ini + EditPackages udemo, DemoDirector[, NWUltraGoreSSEd, DDUltraGore]
-# (for tools\Build-DD.ps1, or: cd System; .\ucc.exe make ini=DDMake.ini)
+# (manual build: cd System; .\ucc.exe make ini=DDMake.ini. tools\Build-DD.ps1 writes its own DemoDirectorMake.ini)
 $mk = [Collections.Generic.List[string]](Get-Content $utIni)
 $last = -1; for ($i = 0; $i -lt $mk.Count; $i++) { if ($mk[$i] -match '^EditPackages=') { $last = $i } }
 if ($last -ge 0) {

@@ -1,0 +1,22 @@
+{
+ "map": "SOC-ShockStadium",
+ "title": "Shock Soccer Stadium",
+ "zone_name": "Shock Stadium",
+ "seed": 7,
+ "seat_color": [70, 74, 84],
+ "steel_color": [190, 196, 204],
+ "home": {"colors": [[200, 30, 40], [240, 240, 240], [30, 30, 34], [60, 90, 160]], "weights": [5, 2, 2, 1],
+          "flags": [[[200, 30, 40], [240, 240, 240]]]},
+ "away": {"colors": [[30, 90, 210], [240, 240, 240], [30, 30, 34]], "weights": [5, 2, 2],
+          "flags": [[[30, 90, 210], [240, 240, 240]]]},
+ "ends": {"pos": "terrace", "neg": "two_tier"},
+ "away_corner": [-1, -1],
+ "pylons": false,
+ "boards": [
+  {"texts": ["UT99 AI TOOLKIT", "SHOCK SOCCER"], "bg": [10, 12, 18], "fg": [255, 255, 255], "accent": [200, 30, 40]},
+  {"texts": ["FRAG. SCORE. REPEAT.", "DECK 16 LIVE"], "bg": [20, 30, 60], "fg": [255, 220, 60]},
+  {"texts": ["COMBO GIB CUP", "ASMD"], "bg": [12, 12, 12], "fg": [80, 220, 255], "accent": [30, 90, 210]}
+ ],
+ "led_ring": {"texts": ["SHOCK SOCCER", "UT99 AI TOOLKIT", "GOAL OR GIB"], "bg": [10, 12, 18], "fg": [255, 255, 255], "accent": [200, 30, 40]},
+ "banner": {"text": "GOAL OR GIB", "bg": [200, 30, 40], "fg": [255, 255, 255]}
+}
