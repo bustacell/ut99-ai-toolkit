@@ -20,6 +20,8 @@ belief vs reality with an in-engine ghost, a split-view duel with the nerve test
 | `GOAL` | `GoalString` changed | Epic's own debug text ("Ambush ... path there", "attract check", "Nothing cool, so camp") |
 | `COMBO` | the bot's shock rifle entered `ComboMove` | enemy, skill (attempt odds in `ShockRifle.uc`: `FRand() < 0.3 + 0.35 * skill`) |
 | `KILL` | `ScoreKill` | killer, victim (used for the alignment) |
+| `DMG` | every hit on a player (`MutatorTakeDamage`) | attacker, victim, damage after the game's scaling, damage type, victim health before the hit, hit height `h` (0 = feet, 1 = top of the collision cylinder). A sniper headshot is type `Decapitated`, a sniper body hit `shot`, shock beam and combo blast `jolted` |
+| `BOOM` | a shock combo really detonated (an `ut_ComboRing` appeared) | instigator, location. `COMBO` is only the attempt; many attempts never detonate |
 
 Ids are PlayerIDs (`p<n>`), the same ids the demo scan uses in `POS`/`DEATH`/`PID` lines.
 
@@ -34,7 +36,22 @@ Ids are PlayerIDs (`p<n>`), the same ids the demo scan uses in `POS`/`DEATH`/`PI
 #   Copy the MIND lines out of System\UnrealTournament.log right away (the next UT start overwrites it).
 .\tools\Scan-Demo.ps1 -Demo <recordings\mapgen\<map>-bots.dem>   # then MOVE the scan files out of output\scans
 python tools\mind\mind_align.py mind.log <demo>.rich.log mind.json
+python tools\mind\mind_hits.py mind.log --align mind.json --json hits.json   # real headshots and combos, demo seconds
+python tools\mind\mind_clean.py shots.json cams\     # clipping gate: a clean camera for every shot, or NOT CLEAN
 ```
+
+**Footage checks.** Three tools keep bad footage out of a cut before anyone reviews it:
+- `mind_hits.py` lists what the game really did: headshots that took the head off (type `Decapitated`), sniper body
+  hits, and every detonated combo with the players its blast hit and killed. A kill-feed scan can't tell these apart
+  from near misses, and a `COMBO` line is only an attempt. Pick moments from this list, not from the kill feed.
+- `mind_clean.py` runs `mind_director.py` on every shot with a list of camera variants (styles at several distances,
+  heights and lenses, plus the presets `vclose`, `highclose`, `tele`, `high`) and keeps the first one with no
+  clearance fail and the subject in frame from 0.8 s before to 0.5 s after the key moment. A shot no variant can film
+  cleanly is reported NOT CLEAN: re-cut it instead of shooting it. Clean does not mean big: look at one still per shot
+  (a long-lens camera from far away passes with a tiny player).
+- `tools/jump_check.py FILM.mp4 --cuts plan.json` runs over the finished cut and fails on a jump: a step in the
+  picture's own motion (a zoom that snaps back, a re-render that starts late) or a planned cut between two versions of
+  the same picture. Flashes and light changes are listed but don't fail.
 
 Named bots and the whole chain (style-frame stage):
 
@@ -190,5 +207,11 @@ at 50 uu fills the frame.
   when the counts match; otherwise interpolate by characters) and the event's film time by inverting the shot
   anchors. Engine-drawn tags flip ~0.02 demo s after the timeline time: in near-frozen slow motion (0.02x) that is
   a whole second, so anchor on the flip as seen in the frames, not on the timeline line.
+- **The subject of a kill shot is usually the victim.** The camera has to be where the hit lands. Check the PlayerID
+  against `mind_hits.py`: a swapped id gives a perfectly clean shot of the wrong player.
+- **A combo's blast damage is logged before its `BOOM`.** The blast hurts the players in `Explode`, and the ring
+  shows up in the next tick, so the `DMG` lines of a combo come up to one tick before the `BOOM` line.
+  `mind_hits.py` matches `jolted` hits by the same player up to 0.15 s before it. One detonation can show the ring
+  twice in the same tick; the reader drops the copy.
 - **Near-freezes step.** Below ~0.05x the demo's ~120 states per second become a few distinct images per second
   (each crossfaded); keep them short or let them fall on a held, thinking moment.

@@ -128,6 +128,10 @@ Before starting, tell the user: UT and OBS will flash and jump around, and the P
 
 ## 5. Review and fix
 
+- Before showing any cut: `python tools\jump_check.py <film>.mp4 --cuts <plan>.json` (jumps in the picture that a
+  contact sheet hides). For films from logged bot matches, pick moments with `tools\mind\mind_hits.py` and check
+  every camera with `tools\mind\mind_clean.py` before capturing (`docs/INSIDE-THE-MIND.md`, Footage checks).
+
 - `shots not usable: ...` / `not assembling` means some shots are missing or invalid; the movie is not built (a gap
   would put it out of sync with the music). `-Preview` builds `<movie>_PREVIEW.mp4` with slates in the gaps for a
   look; never deliver a preview.

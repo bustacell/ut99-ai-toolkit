@@ -1,15 +1,15 @@
 r"""Draw map atlas sheets (top-down orthographic floor plans) from atlas_read.py JSON, as PNG and SVG.
 
   python tools\mapatlas\atlas_draw.py out\CTF-Face.atlas.json out\atlas\ [--width 4096] [--paths] [--routes trails.json]
-         [--no-rotate] [--level N]
+         [--no-rotate] [--level N] [--labels] [--svg-only]
 
 One sheet per level (atlas_read.py splits stacked maps into levels) plus, for maps with several levels, an overview
 sheet with all of them. On a level sheet the floors of that level are coloured by height (low = deep teal, high =
-warm sand), the floors below show through faintly, and the outline is the edge of the walkable floor. Symbols:
-weapons (diamond + name), health (cross), armor (shield), ammo (small square), power-ups (star), player starts
-(team-coloured wedges pointing the way the player faces), flag bases, teleporters (ring, dashed line to the exit),
-jump pads (chevron and the jump's direction), lifts (hatched platform with its travel height).
---paths adds the bots' path network; --routes adds real player trails (tools\mapgen\match_trails.py JSON).
+warm sand), the floors below show through faintly, and the outline is the edge of the walkable floor. Every weapon,
+vehicle, shield tier, health tier, power-up, ammo magazine, adrenaline pill, objective, teleporter, jump pad, lift,
+and player start is drawn as a distinct clean symbol on the map, decoded in the right-hand LEGEND panel (no cluttered
+text over the floor plan by default; pass --labels to add on-map text labels).
+--paths adds the bots' path network; --routes adds real player trails.
 CTF maps are turned so the flag axis runs left (red) to right (blue); --no-rotate keeps Unreal's X to the right.
 Both files are drawn from the same list of shapes, so the PNG and the SVG show the same thing.
 """
@@ -24,6 +24,9 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+GAME = 'ut99'
+ATLAS_HEADER = 'UT99 MAP ATLAS'
+
 FONT_FILES = ['bahnschrift.ttf', 'DejaVuSans.ttf', 'arial.ttf']
 FONT_SVG = "Bahnschrift, 'DIN Alternate', 'Barlow Semi Condensed', 'Segoe UI', sans-serif"
 
@@ -31,10 +34,13 @@ INK = (9, 14, 24)
 PAPER_GRID = (24, 34, 52)
 EDGE = (226, 234, 245)
 GHOST = (30, 44, 66)
-TEAM = {0: (235, 72, 64), 1: (64, 140, 245), 2: (90, 200, 120), 3: (240, 200, 60), 255: (200, 200, 200)}
-COL = dict(weapon=(250, 250, 250), health=(92, 220, 140), armor=(250, 196, 70), ammo=(150, 170, 200),
-           powerup=(236, 92, 220), teleporter=(120, 230, 255), jumppad=(255, 150, 60), lift=(180, 200, 255),
-           path=(110, 200, 255), route=(255, 255, 255))
+WHITE = (255, 255, 255)
+TEAM = {0: (239, 72, 64), 1: (64, 140, 245), 2: (90, 200, 120), 3: (240, 200, 60), 255: (200, 206, 216)}
+COL = dict(weapon=(248, 250, 252), health=(92, 220, 140), armor=(250, 196, 70), ammo=(155, 178, 212),
+           powerup=(236, 92, 220), teleporter=(108, 230, 255), jumppad=(255, 150, 60), lift=(155, 184, 255),
+           path=(110, 200, 255), route=(255, 255, 255), node=(132, 245, 90), objective=(62, 230, 168),
+           vehicle=(255, 140, 56), adrenaline=(100, 240, 232))
+
 WEAPON_NAMES = {'shockrifle': 'SHOCK', 'supershockrifle': 'INSTAGIB', 'ut_flakcannon': 'FLAK', 'ut_eightball': 'ROCKETS',
                 'sniperrifle': 'SNIPER', 'pulsegun': 'PULSE', 'ripper': 'RIPPER', 'ut_biorifle': 'BIO',
                 'minigun2': 'MINIGUN', 'warheadlauncher': 'REDEEMER', 'enforcer': 'ENFORCER', 'chainsaw': 'CHAINSAW',
@@ -42,6 +48,21 @@ WEAPON_NAMES = {'shockrifle': 'SHOCK', 'supershockrifle': 'INSTAGIB', 'ut_flakca
 POWERUP_NAMES = {'udamage': 'DAMAGE AMP', 'ut_invisibility': 'INVISIBILITY', 'ut_jumpboots': 'JUMP BOOTS',
                  'ut_shieldbelt': 'SHIELD BELT', 'ut_stealth': 'STEALTH'}
 ARMOR_NAMES = {'ut_shieldbelt': 'BELT', 'armor2': 'ARMOR', 'thighpads': 'PADS'}
+
+# UT2004 names (weapon bases carry the weapon class in WeaponType)
+WEAPON_NAMES.update({'linkgun': 'LINK', 'minigun': 'MINIGUN', 'rocketlauncher': 'ROCKETS', 'flakcannon': 'FLAK',
+                     'sniperrifle': 'LIGHTNING', 'classicsniperrifle': 'SNIPER', 'biorifle': 'BIO',
+                     'redeemer': 'REDEEMER', 'onsgrenadelauncher': 'GRENADES', 'onsavril': 'AVRIL',
+                     'onsminelayer': 'MINES', 'painter': 'ION PAINTER', 'weaponlocker': 'LOCKER',
+                     'shieldgun': 'SHIELD GUN', 'assaultrifle': 'ASSAULT'})
+POWERUP_NAMES.update({'udamagecharger': 'DAMAGE AMP', 'udamagepack': 'DAMAGE AMP'})
+ARMOR_NAMES.update({'shieldcharger': '+50 SHIELD', 'shieldpack': '+50 SHIELD', 'supershieldcharger': '+100 SHIELD',
+                    'supershieldpack': '+100 SHIELD'})
+
+
+def _fmt(v):
+    s = f'{v:.1f}'
+    return s[:-2] if s.endswith('.0') else s
 
 
 # ------------------------------------------------------------------------------------------------ shape list ---
@@ -58,41 +79,86 @@ class Sheet:
     def line(self, pts, stroke, width=1.0, alpha=1.0, dash=None):
         self.poly(pts, None, stroke, width, alpha, dash, close=False)
 
-    def circle(self, c, r, fill=None, stroke=None, width=1.0, alpha=1.0):
-        self.ops.append(('circle', c, r, fill, stroke, width, alpha))
+    def circle(self, c, r, fill=None, stroke=None, width=1.0, alpha=1.0, dash=None):
+        self.ops.append(('circle', c, r, fill, stroke, width, alpha, dash))
 
     def text(self, xy, s, size, fill, anchor='lm', weight='normal', alpha=1.0, spacing=0.0, halo=0.0):
         self.ops.append(('text', xy, s, size, fill, anchor, weight, alpha, spacing, halo))
 
-    # --- SVG
+    # --- SVG (compact path-batched output for fast browser loading)
     def svg(self, path):
         def col(c):
             return 'none' if c is None else '#%02x%02x%02x' % c
+
         out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.w}" height="{self.h}" '
-               f'viewBox="0 0 {self.w} {self.h}">', f'<rect width="100%" height="100%" fill="{col(self.bg)}"/>']
+               f'viewBox="0 0 {self.w} {self.h}">',
+               f'<rect width="100%" height="100%" fill="{col(self.bg)}"/>',
+               '<g stroke-linejoin="round" stroke-linecap="round">']
+
+        batch_key = None
+        batch_segs = []
+
+        def flush_batch():
+            nonlocal batch_key, batch_segs
+            if not batch_segs:
+                return
+            fill, stroke, width, alpha, dash, close = batch_key
+            attrs = [f'd="{" ".join(batch_segs)}"', f'fill="{col(fill) if close else "none"}"']
+            if stroke is not None:
+                attrs.append(f'stroke="{col(stroke)}"')
+                attrs.append(f'stroke-width="{_fmt(width)}"')
+                if dash:
+                    attrs.append(f'stroke-dasharray="{_fmt(dash[0])},{_fmt(dash[1])}"')
+            if alpha < 0.999:
+                attrs.append(f'opacity="{alpha:.3f}"')
+            out.append('<path ' + ' '.join(attrs) + '/>')
+            batch_key = None
+            batch_segs = []
+
         for op in self.ops:
             if op[0] == 'poly':
                 _, pts, fill, stroke, width, alpha, dash, close = op
-                d = ' '.join(f'{x:.1f},{y:.1f}' for x, y in pts)
-                tag = 'polygon' if close else 'polyline'
-                extra = f' stroke-dasharray="{dash[0]:.1f},{dash[1]:.1f}"' if dash else ''
-                out.append(f'<{tag} points="{d}" fill="{col(fill) if close else "none"}" stroke="{col(stroke)}" '
-                           f'stroke-width="{width:.2f}" stroke-linejoin="round" stroke-linecap="round" '
-                           f'opacity="{alpha:.3f}"{extra}/>')
+                if len(pts) < 2:
+                    continue
+                dk = (round(dash[0], 1), round(dash[1], 1)) if dash else None
+                key = (fill if close else None, stroke, round(width, 2), round(alpha, 3), dk, close)
+                seg = 'M' + 'L'.join(f'{_fmt(x)},{_fmt(y)}' for x, y in pts) + ('Z' if close else '')
+                if key == batch_key:
+                    batch_segs.append(seg)
+                else:
+                    flush_batch()
+                    batch_key = key
+                    batch_segs = [seg]
             elif op[0] == 'circle':
-                _, (x, y), r, fill, stroke, width, alpha = op
-                out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r:.1f}" fill="{col(fill)}" stroke="{col(stroke)}" '
-                           f'stroke-width="{width:.2f}" opacity="{alpha:.3f}"/>')
+                flush_batch()
+                _, (x, y), r, fill, stroke, width, alpha, dash = op
+                attrs = [f'cx="{_fmt(x)}"', f'cy="{_fmt(y)}"', f'r="{_fmt(r)}"', f'fill="{col(fill)}"']
+                if stroke is not None:
+                    attrs.append(f'stroke="{col(stroke)}"')
+                    attrs.append(f'stroke-width="{_fmt(width)}"')
+                    if dash:
+                        attrs.append(f'stroke-dasharray="{_fmt(dash[0])},{_fmt(dash[1])}"')
+                if alpha < 0.999:
+                    attrs.append(f'opacity="{alpha:.3f}"')
+                out.append('<circle ' + ' '.join(attrs) + '/>')
             else:
+                flush_batch()
                 _, (x, y), s, size, fill, anchor, weight, alpha, spacing, halo = op
                 ta = {'l': 'start', 'm': 'middle', 'r': 'end'}[anchor[0]]
                 base = {'t': 'hanging', 'm': 'central', 'b': 'alphabetic'}.get(anchor[1], 'central')
                 esc = s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
-                out.append(f'<text x="{x:.1f}" y="{y:.1f}" font-family="{FONT_SVG}" font-size="{size:.1f}" '
-                           f'font-weight="{weight}" fill="{col(fill)}" opacity="{alpha:.3f}" text-anchor="{ta}" '
-                           f'dominant-baseline="{base}" letter-spacing="{spacing * size:.2f}"'
-                           + (f' stroke="{col(self.bg)}" stroke-width="{halo:.1f}" paint-order="stroke" '
-                              'stroke-linejoin="round"' if halo else '') + f'>{esc}</text>')
+                attrs = [f'x="{_fmt(x)}"', f'y="{_fmt(y)}"', f'font-family="{FONT_SVG}"',
+                         f'font-size="{size:.1f}"', f'font-weight="{weight}"', f'fill="{col(fill)}"',
+                         f'text-anchor="{ta}"', f'dominant-baseline="{base}"']
+                if alpha < 0.999:
+                    attrs.append(f'opacity="{alpha:.3f}"')
+                if spacing:
+                    attrs.append(f'letter-spacing="{spacing * size:.2f}"')
+                if halo:
+                    attrs.append(f'stroke="{col(self.bg)}" stroke-width="{halo:.1f}" paint-order="stroke"')
+                out.append('<text ' + ' '.join(attrs) + f'>{esc}</text>')
+        flush_batch()
+        out.append('</g>')
         out.append('</svg>')
         with open(path, 'w', encoding='utf-8') as f:
             f.write('\n'.join(out))
@@ -134,10 +200,20 @@ class Sheet:
                     else:
                         draw.line(seq, fill=stroke + (255,), width=max(1, round(width * ss)), joint='curve')
             elif op[0] == 'circle':
-                _, (x, y), r, fill, stroke, width, _ = op
-                box = [(x - r) * ss, (y - r) * ss, (x + r) * ss, (y + r) * ss]
-                draw.ellipse(box, fill=None if fill is None else fill + (255,),
-                             outline=None if stroke is None else stroke + (255,), width=max(1, round(width * ss)))
+                _, (x, y), r, fill, stroke, width, _, dash = op
+                if fill is not None:
+                    box = [(x - r) * ss, (y - r) * ss, (x + r) * ss, (y + r) * ss]
+                    draw.ellipse(box, fill=fill + (255,))
+                if stroke is not None:
+                    if dash:
+                        segs = 28
+                        seq = [((x + r * math.cos(2 * math.pi * i / segs)) * ss,
+                                (y + r * math.sin(2 * math.pi * i / segs)) * ss) for i in range(segs + 1)]
+                        for a, b in dashed(seq, dash[0] * ss, dash[1] * ss):
+                            draw.line([a, b], fill=stroke + (255,), width=max(1, round(width * ss)))
+                    else:
+                        box = [(x - r) * ss, (y - r) * ss, (x + r) * ss, (y + r) * ss]
+                        draw.ellipse(box, outline=stroke + (255,), width=max(1, round(width * ss)))
             else:
                 _, (x, y), s, size, fill, anchor, weight, _, spacing, halo = op
                 font = load_font(size * ss, weight)
@@ -257,7 +333,7 @@ class View:
             hw, hh = max(1024, (maxx - minx) * 0.75), max(640, (maxy - miny) * 0.75)
             minx, maxx, miny, maxy = cx - hw, cx + hw, cy - hh, cy + hh
         bx, by, bw, bh = box
-        self.s = min(bw / (maxx - minx), bh / (maxy - miny))
+        self.s = min(bw / max(1.0, maxx - minx), bh / max(1.0, maxy - miny))
         self.ox = bx + (bw - (maxx - minx) * self.s) / 2 - minx * self.s
         self.oy = by + (bh - (maxy - miny) * self.s) / 2 - miny * self.s
 
@@ -306,7 +382,420 @@ def rings(geom):
     return out
 
 
-def draw_sheet(atlas, level_idx, out_base, width=4096, paths=False, routes=None, rotate=True, overview=False):
+# -------------------------------------------------------------------------------------- distinct symbol library ---
+def star(c, r1, r2, n=5, rot=-math.pi / 2):
+    return [(c[0] + (r1 if i % 2 == 0 else r2) * math.cos(rot + i * math.pi / n),
+             c[1] + (r1 if i % 2 == 0 else r2) * math.sin(rot + i * math.pi / n)) for i in range(2 * n)]
+
+
+def _reg_poly(n, r, rot=0.0):
+    return [(math.cos(rot + i * 2 * math.pi / n) * r, math.sin(rot + i * 2 * math.pi / n) * r) for i in range(n)]
+
+
+def _gear_pts(n, r_out, r_in):
+    return [(math.cos(i * math.pi / n) * (r_out if i % 2 == 0 else r_in),
+             math.sin(i * math.pi / n) * (r_out if i % 2 == 0 else r_in)) for i in range(2 * n)]
+
+
+def _rect_pts(x, y, w, h):
+    return [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+
+
+def _arc_pts(cx, cy, r, a0, a1, steps=12):
+    return [(cx + r * math.cos(a0 + (a1 - a0) * i / steps),
+             cy + r * math.sin(a0 + (a1 - a0) * i / steps)) for i in range(steps + 1)]
+
+
+def symbol_spec(t, game=GAME):
+    """Return (sym_key, color_rgb, radius_u, legend_label, sort_rank, oriented) for a thing dict."""
+    cat = (t.get('cat') or '').lower()
+    cls = (t.get('cls') or '').lower()
+    lbl = (t.get('label') or '').upper()
+    tm = t.get('team', 0)
+
+    if cat == 'weapon':
+        if t.get('locker') or cls == 'weaponlocker':
+            return ('wpn_locker', (82, 211, 255), 16.5, 'WEAPON LOCKER', 32, False)
+        if cls in ('redeemer', 'warheadlauncher'):
+            return ('wpn_redeemer', (255, 209, 102), 19.0, 'REDEEMER', 20, False)
+        if cls in ('painter', 'onspainter'):
+            return ('wpn_painter', (82, 211, 255), 18.0, 'ION PAINTER', 21, False)
+        if cls in ('shockrifle', 'asmd', 'supershockrifle'):
+            nm = 'INSTAGIB' if cls == 'supershockrifle' else ('ASMD' if cls == 'asmd' else 'SHOCK RIFLE')
+            return ('wpn_shock', (192, 132, 252), 15.5, nm, 22, False)
+        if cls in ('flakcannon', 'ut_flakcannon'):
+            return ('wpn_flak', (255, 171, 56), 15.5, 'FLAK CANNON', 23, False)
+        if cls in ('rocketlauncher', 'ut_eightball', 'eightball'):
+            return ('wpn_rocket', (255, 94, 94), 16.0, 'ROCKET LAUNCHER', 24, False)
+        if cls == 'sniperrifle' and game == 'ut2004':
+            return ('wpn_lightning', (92, 232, 255), 16.0, 'LIGHTNING GUN', 25, False)
+        if cls in ('classicsniperrifle', 'sniperrifle', 'rifle'):
+            return ('wpn_sniper', (232, 241, 255), 15.5, 'SNIPER RIFLE', 25, False)
+        if cls in ('linkgun', 'pulsegun'):
+            nm = 'PULSE GUN' if cls == 'pulsegun' else 'LINK GUN'
+            return ('wpn_link', (86, 240, 130), 15.5, nm, 26, False)
+        if cls in ('minigun', 'minigun2', 'miniguncannon'):
+            return ('wpn_minigun', (245, 223, 120), 15.5, 'MINIGUN', 27, False)
+        if cls in ('biorifle', 'ut_biorifle', 'gesbiorifle'):
+            return ('wpn_bio', (164, 255, 61), 15.5, 'BIO-RIFLE', 28, False)
+        if cls in ('ripper', 'razorjack'):
+            return ('wpn_ripper', (154, 216, 255), 15.5, 'RIPPER', 29, False)
+        if cls == 'onsavril':
+            return ('wpn_avril', (255, 132, 75), 16.0, 'AVRIL', 29, False)
+        if cls == 'onsgrenadelauncher':
+            return ('wpn_grenade', (232, 184, 90), 15.5, 'GRENADE LAUNCHER', 30, False)
+        if cls == 'onsminelayer':
+            return ('wpn_mines', (255, 117, 151), 16.0, 'MINE LAYER', 31, False)
+        nm = WEAPON_NAMES.get(cls, cls.upper() or 'WEAPON')
+        return ('wpn_generic', (248, 250, 252), 14.5, nm, 33, False)
+
+    if cat == 'vehicle':
+        if 'hovercraft' in cls or lbl == 'MANTA':
+            return ('veh_manta', (255, 156, 66), 19.0, 'MANTA', 11, True)
+        if 'onsrv' in cls or lbl == 'SCORPION':
+            return ('veh_scorpion', (255, 184, 77), 18.0, 'SCORPION', 12, True)
+        if 'prv' in cls or lbl == 'HELLBENDER':
+            return ('veh_hellbender', (255, 132, 56), 19.0, 'HELLBENDER', 13, True)
+        if 'shocktank' in cls or lbl == 'PALADIN':
+            return ('veh_paladin', (108, 212, 255), 20.0, 'PALADIN', 14, True)
+        if 'tank' in cls or lbl == 'GOLIATH':
+            return ('veh_goliath', (255, 102, 41), 20.0, 'GOLIATH', 15, True)
+        if 'dualattackcraft' in cls or lbl == 'CICADA':
+            return ('veh_cicada', (255, 146, 107), 20.0, 'CICADA', 16, True)
+        if 'attackcraft' in cls or lbl == 'RAPTOR':
+            return ('veh_raptor', (255, 170, 85), 19.0, 'RAPTOR', 17, True)
+        if 'artillery' in cls or lbl == 'SPMA':
+            return ('veh_spma', (255, 122, 72), 19.5, 'SPMA', 18, True)
+        if 'mas' in cls or lbl == 'LEVIATHAN':
+            return ('veh_leviathan', (255, 79, 56), 22.0, 'LEVIATHAN', 10, True)
+        return ('veh_hellbender', (255, 140, 56), 18.5, lbl or 'VEHICLE', 19, True)
+
+    if cat == 'turret':
+        return ('veh_turret', (255, 179, 102), 14.0, 'TURRET', 19.5, True)
+
+    if cat == 'health':
+        if cls in ('healthpack', 'superhealth', 'superhealthcharger', 'superhealthpack', 'newsuperhealthcharger'):
+            return ('hlth_keg', (92, 220, 140), 16.0, 'BIG KEG (+100)', 44, False)
+        if 'minihealth' in cls or 'vial' in cls:
+            return ('hlth_vial', (110, 242, 196), 11.0, 'HEALTH VIAL', 46, False)
+        return ('hlth_pack', (92, 220, 140), 12.5, 'HEALTH PACK', 45, False)
+
+    if cat == 'armor':
+        if cls in ('supershieldcharger', 'supershieldpack', 'ut_shieldbelt', 'shieldbelt'):
+            nm = '+100 SHIELD' if game == 'ut2004' else 'SHIELD BELT'
+            return ('arm_super', (255, 209, 71), 16.0, nm, 41, False)
+        if cls == 'thighpads':
+            return ('arm_pads', (230, 184, 76), 13.5, 'THIGH PADS', 43, False)
+        nm = '+50 SHIELD' if game == 'ut2004' else 'BODY ARMOR'
+        return ('arm_shield', (250, 196, 70), 14.0, nm, 42, False)
+
+    if cat == 'powerup':
+        if 'invisib' in cls or 'stealth' in cls:
+            return ('pwr_invis', (181, 158, 255), 17.5, 'INVISIBILITY', 39, False)
+        if 'jumpboot' in cls:
+            return ('pwr_boots', (255, 138, 226), 17.5, 'JUMP BOOTS', 40, False)
+        return ('pwr_udamage', (236, 92, 220), 18.0, 'DAMAGE AMP', 38, False)
+
+    if cat == 'ammo':
+        return ('ammo_mag', (155, 178, 212), 9.5, 'AMMO / MAGAZINE', 48, False)
+    if cat == 'adrenaline':
+        return ('adren_pill', (100, 240, 232), 9.5, 'ADRENALINE', 47, False)
+
+    if cat == 'core':
+        return ('obj_core', TEAM.get(tm, TEAM[0]), 28.0, 'POWER CORE', 1, False)
+    if cat == 'node':
+        return ('obj_node', (132, 245, 90), 21.0, 'POWER NODE', 2, False)
+    if cat == 'flag':
+        return ('obj_flag', TEAM.get(tm, TEAM[0]), 26.0, 'FLAG BASE', 3, False)
+    if cat == 'goal':
+        return ('obj_goal', TEAM.get(tm, TEAM[0]), 26.0, 'BALL GOAL', 4, False)
+    if cat == 'bomb':
+        return ('obj_bomb', (255, 190, 59), 21.0, 'BALL SPAWN', 5, False)
+    if cat in ('dompoint', 'controlpoint'):
+        return ('obj_dom', (216, 109, 255), 21.0, 'DOMINATION POINT', 6, False)
+    if cat == 'objective':
+        return ('obj_as', (62, 230, 168), 20.0, 'OBJECTIVE (ORDER)', 7, False)
+
+    if cat == 'teleporter':
+        return ('nav_tele', (108, 230, 255), 15.0, 'TELEPORTER', 50, False)
+    if cat == 'jumppad':
+        return ('nav_jump', (255, 150, 60), 14.0, 'JUMP PAD', 51, False)
+    if cat == 'lift':
+        return ('nav_lift', (155, 184, 255), 14.5, 'LIFT', 52, False)
+    if cat == 'spawn':
+        return ('nav_spawn', TEAM.get(tm, TEAM[255]), 12.5, 'PLAYER START', 53, True)
+
+    return ('wpn_generic', WHITE, 13.0, cat.upper() or 'ITEM', 60, False)
+
+
+def draw_symbol(sheet, sym_key, col, c, r, angle=0.0, badge=None):
+    """Draw a normalized [-1, +1] symbol at pixel center c with scale r and optional rotation."""
+    cx, cy = c
+    ca, sa = math.cos(angle), math.sin(angle)
+
+    def xform(pts):
+        if angle:
+            return [(cx + (px * ca - py * sa) * r, cy + (px * sa + py * ca) * r) for px, py in pts]
+        return [(cx + px * r, cy + py * r) for px, py in pts]
+
+    def pt(px, py):
+        if angle:
+            return (cx + (px * ca - py * sa) * r, cy + (px * sa + py * ca) * r)
+        return (cx + px * r, cy + py * r)
+
+    def poly(pts, fill=None, stroke=None, sw=0.2, alpha=1.0, close=True):
+        sheet.poly(xform(pts), fill, stroke, max(0.8, sw * r), alpha, None, close)
+
+    def line(x1, y1, x2, y2, stroke, sw=0.2, alpha=1.0):
+        sheet.line(xform([(x1, y1), (x2, y2)]), stroke, max(0.8, sw * r), alpha)
+
+    def circ(px, py, rr, fill=None, stroke=None, sw=0.2, alpha=1.0, dash=None):
+        d = (dash[0] * r, dash[1] * r) if dash else None
+        sheet.circle(pt(px, py), rr * r, fill, stroke, max(0.8, sw * r), alpha, d)
+
+    # ---------- WEAPONS ----------
+    if sym_key == 'wpn_locker':
+        poly(_rect_pts(-0.96, -0.82, 1.92, 1.64), INK, col, 0.22)
+        line(-0.56, -0.36, 0.56, -0.36, col, 0.18)
+        line(-0.56, 0.0, 0.56, 0.0, WHITE, 0.18)
+        line(-0.56, 0.36, 0.56, 0.36, col, 0.18)
+    elif sym_key == 'wpn_redeemer':
+        circ(0, 0, 1.32, col, None, 0.1, 0.18)
+        circ(0, 0, 1.0, INK, col, 0.2)
+        poly([(0, 0), (-0.36, -0.74), (0.36, -0.74)], col)
+        poly([(0, 0), (0.76, 0.06), (0.42, 0.68)], col)
+        poly([(0, 0), (-0.42, 0.68), (-0.76, 0.06)], col)
+        circ(0, 0, 0.26, INK)
+        circ(0, 0, 0.14, (255, 92, 92))
+    elif sym_key == 'wpn_painter':
+        circ(0, 0, 1.24, col, None, 0.1, 0.16)
+        circ(0, 0, 0.96, INK, col, 0.18)
+        circ(0, 0, 0.48, None, col, 0.15)
+        line(0, -1.0, 0, 0.0, (255, 190, 59), 0.22)
+        circ(0, 0, 0.2, (255, 190, 59))
+    elif sym_key == 'wpn_shock':
+        circ(0, 0, 1.0, INK, col, 0.2)
+        circ(0, 0, 0.56, None, col, 0.16)
+        circ(0, 0, 0.24, WHITE)
+        for sx, sy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+            line(sx * 0.68, sy * 0.68, sx * 0.44, sy * 0.44, col, 0.16)
+    elif sym_key == 'wpn_flak':
+        circ(0, 0, 1.0, INK, col, 0.18)
+        poly([(0, 0.56), (-0.18, -0.68), (0.18, -0.68)], col)
+        poly([(-0.14, 0.52), (-0.72, -0.28), (-0.42, -0.52)], col)
+        poly([(0.14, 0.52), (0.42, -0.52), (0.72, -0.28)], col)
+    elif sym_key == 'wpn_rocket':
+        circ(0, 0, 1.0, INK, col, 0.18)
+        poly([(0, -0.76), (0.28, -0.22), (0.28, 0.38), (0.58, 0.66), (0.22, 0.54),
+              (0, 0.72), (-0.22, 0.54), (-0.58, 0.66), (-0.28, 0.38), (-0.28, -0.22)], col)
+        circ(0, -0.1, 0.14, WHITE)
+    elif sym_key == 'wpn_lightning':
+        circ(0, 0, 1.0, INK, col, 0.18)
+        poly([(0.16, -0.78), (-0.46, 0.08), (0.02, 0.08), (-0.18, 0.78), (0.48, -0.1), (0.0, -0.1)], col)
+    elif sym_key == 'wpn_sniper':
+        circ(0, 0, 1.0, INK, col, 0.18)
+        circ(0, 0, 0.54, None, col, 0.14)
+        line(0, -0.92, 0, -0.28, col, 0.15)
+        line(0, 0.28, 0, 0.92, col, 0.15)
+        line(-0.92, 0, -0.28, 0, col, 0.15)
+        line(0.28, 0, 0.92, 0, col, 0.15)
+        circ(0, 0, 0.12, (255, 92, 92))
+    elif sym_key == 'wpn_link':
+        circ(0, 0, 1.0, INK, col, 0.18)
+        poly([(-0.22, -0.48), (-0.66, 0), (-0.22, 0.48)], None, col, 0.2, close=False)
+        poly([(0.22, -0.48), (0.66, 0), (0.22, 0.48)], None, col, 0.2, close=False)
+        line(-0.46, 0, 0.46, 0, WHITE, 0.18)
+    elif sym_key == 'wpn_minigun':
+        circ(0, 0, 1.0, INK, col, 0.18)
+        for i in range(6):
+            a = i * math.pi / 3
+            circ(math.cos(a) * 0.5, math.sin(a) * 0.5, 0.18, col)
+        circ(0, 0, 0.16, WHITE)
+    elif sym_key == 'wpn_bio':
+        circ(0, 0, 1.0, INK, col, 0.18)
+        circ(0, -0.36, 0.29, col)
+        circ(-0.34, 0.28, 0.29, col)
+        circ(0.34, 0.28, 0.29, col)
+    elif sym_key == 'wpn_ripper':
+        circ(0, 0, 1.0, INK, col, 0.16)
+        poly(_gear_pts(6, 0.78, 0.46), col)
+        circ(0, 0, 0.24, INK)
+    elif sym_key == 'wpn_avril':
+        poly(_rect_pts(-0.92, -0.92, 1.84, 1.84), INK, col, 0.2)
+        poly([(0, -0.62), (0.5, 0.16), (0.18, 0.16), (0.18, 0.62), (-0.18, 0.62), (-0.18, 0.16), (-0.5, 0.16)], col)
+    elif sym_key == 'wpn_grenade':
+        circ(0, 0, 1.0, INK, col, 0.18)
+        poly(_rect_pts(-0.42, -0.34, 0.84, 0.94), col)
+        line(-0.42, 0.12, 0.42, 0.12, INK, 0.16)
+        poly(_rect_pts(-0.2, -0.64, 0.4, 0.26), WHITE)
+        line(0.18, -0.54, 0.5, -0.68, WHITE, 0.14)
+    elif sym_key == 'wpn_mines':
+        circ(0, 0, 1.0, INK, col, 0.18)
+        line(-0.7, -0.48, 0.7, 0.48, col, 0.16)
+        line(-0.7, 0.48, 0.7, -0.48, col, 0.16)
+        line(0, -0.74, 0, 0.74, col, 0.14)
+        circ(0, 0, 0.38, col, INK, 0.12)
+    elif sym_key == 'wpn_generic':
+        poly([(0, -1), (1, 0), (0, 1), (-1, 0)], INK, col, 0.24)
+        circ(0, 0, 0.32, col)
+
+    # ---------- VEHICLES ----------
+    elif sym_key == 'veh_manta':
+        circ(0, 0, 1.06, INK, None, 0.1, 0.85)
+        poly([(0.92, 0), (0.1, -0.96), (-0.72, -0.82), (-0.36, -0.2), (-0.88, 0),
+              (-0.36, 0.2), (-0.72, 0.82), (0.1, 0.96)], INK, col, 0.2)
+        circ(0.12, 0, 0.24, col)
+    elif sym_key == 'veh_scorpion':
+        circ(0, 0, 1.02, INK, None, 0.1, 0.85)
+        poly([(0.96, -0.44), (0.35, -0.58), (-0.76, -0.58), (-0.88, -0.26), (-0.88, 0.26),
+              (-0.76, 0.58), (0.35, 0.58), (0.96, 0.44), (0.46, 0.16), (0.46, -0.16)], INK, col, 0.2)
+        circ(-0.18, 0, 0.24, col)
+    elif sym_key == 'veh_hellbender':
+        circ(0, 0, 1.04, INK, None, 0.1, 0.85)
+        poly(_rect_pts(-0.88, -0.62, 1.76, 1.24), INK, col, 0.2)
+        line(0.36, -0.46, 0.36, 0.46, col, 0.18)
+        circ(-0.32, 0, 0.26, col)
+    elif sym_key == 'veh_goliath':
+        circ(0, 0, 1.08, INK, None, 0.1, 0.85)
+        poly(_rect_pts(-0.86, -0.74, 1.46, 1.48), INK, col, 0.2)
+        line(-0.12, 0, 1.04, 0, WHITE, 0.24)
+        circ(-0.14, 0, 0.36, col, INK, 0.1)
+    elif sym_key == 'veh_paladin':
+        circ(0, 0, 1.1, INK, None, 0.1, 0.85)
+        poly(_rect_pts(-0.88, -0.6, 1.32, 1.2), INK, (255, 140, 56), 0.2)
+        circ(-0.24, 0, 0.28, (255, 140, 56))
+        poly(_arc_pts(0.22, 0, 0.78, -1.1, 1.1, 12), None, col, 0.24, close=False)
+    elif sym_key == 'veh_raptor':
+        circ(0, 0, 1.06, INK, None, 0.1, 0.85)
+        poly([(1.0, 0), (-0.48, -0.92), (-0.22, -0.22), (-0.88, -0.44), (-0.7, 0),
+              (-0.88, 0.44), (-0.22, 0.22), (-0.48, 0.92)], INK, col, 0.2)
+        circ(0.18, 0, 0.18, WHITE)
+    elif sym_key == 'veh_cicada':
+        circ(0, 0, 1.08, INK, None, 0.1, 0.85)
+        poly([(0.92, 0), (0.22, -0.3), (0.06, -0.96), (-0.42, -0.88), (-0.36, -0.22),
+              (-0.94, -0.34), (-0.94, 0.34), (-0.36, 0.22), (-0.42, 0.88), (0.06, 0.96), (0.22, 0.3)], INK, col, 0.19)
+        circ(0.28, 0, 0.2, col)
+    elif sym_key == 'veh_spma':
+        circ(0, 0, 1.06, INK, None, 0.1, 0.85)
+        poly(_rect_pts(-0.92, -0.58, 1.84, 1.16), INK, col, 0.2)
+        circ(-0.36, 0, 0.34, None, WHITE, 0.18)
+        line(-0.36, 0, 0.72, 0, col, 0.22)
+    elif sym_key == 'veh_leviathan':
+        circ(0, 0, 1.16, col, None, 0.1, 0.16)
+        poly(_reg_poly(8, 0.98, math.pi / 8), INK, col, 0.22)
+        line(0, 0, 0.96, 0, WHITE, 0.24)
+        circ(0, 0, 0.32, col)
+    elif sym_key == 'veh_turret':
+        circ(0, 0, 0.86, INK, col, 0.24)
+        line(-1.1, 0, 1.15, 0, col, 0.22)
+        line(0, -1.05, 0, 1.05, col, 0.16)
+        circ(0, 0, 0.32, col)
+
+    # ---------- HEALTH ----------
+    elif sym_key == 'hlth_keg':
+        circ(0, 0, 1.24, (255, 209, 102), None, 0.1, 0.18)
+        circ(0, 0, 1.0, INK, (255, 209, 102), 0.22)
+        poly(_rect_pts(-0.24, -0.66, 0.48, 1.32), col)
+        poly(_rect_pts(-0.66, -0.24, 1.32, 0.48), col)
+    elif sym_key == 'hlth_pack':
+        circ(0, 0, 1.04, INK)
+        poly(_rect_pts(-0.28, -0.82, 0.56, 1.64), col)
+        poly(_rect_pts(-0.82, -0.28, 1.64, 0.56), col)
+    elif sym_key == 'hlth_vial':
+        poly(_rect_pts(-0.56, -0.96, 1.12, 1.92), INK, col, 0.26)
+        poly(_rect_pts(-0.28, -0.2, 0.56, 0.86), col)
+        line(-0.36, -0.94, 0.36, -0.94, WHITE, 0.24)
+
+    # ---------- ARMOR / SHIELDS ----------
+    elif sym_key == 'arm_super':
+        circ(0, 0, 1.22, col, None, 0.1, 0.18)
+        poly([(-0.92, -0.84), (0.92, -0.84), (0.8, 0.18), (0, 1.02), (-0.8, 0.18)], col, WHITE, 0.2)
+        poly([(-0.46, -0.2), (0, 0.34), (0.46, -0.2)], None, INK, 0.24, close=False)
+    elif sym_key == 'arm_shield':
+        poly([(-0.92, -0.82), (0.92, -0.82), (0.78, 0.18), (0, 1.0), (-0.78, 0.18)], col, INK, 0.22)
+    elif sym_key == 'arm_pads':
+        circ(0, 0, 1.0, INK, None, 0.1, 0.85)
+        poly([(-0.86, -0.72), (-0.14, -0.72), (-0.22, 0.72), (-0.78, 0.44)], col, INK, 0.14)
+        poly([(0.14, -0.72), (0.86, -0.72), (0.78, 0.44), (0.22, 0.72)], col, INK, 0.14)
+
+    # ---------- POWER-UPS ----------
+    elif sym_key == 'pwr_udamage':
+        circ(0, 0, 1.24, None, col, 0.16, 0.6)
+        poly(star((0, 0), 0.96, 0.42, 5), col, INK, 0.16)
+    elif sym_key == 'pwr_invis':
+        circ(0, 0, 1.04, INK, col, 0.2, 1.0, dash=(0.32, 0.24))
+        poly([(-0.68, 0), (0, -0.44), (0.68, 0), (0, 0.44)], None, col, 0.18)
+        circ(0, 0, 0.2, col)
+    elif sym_key == 'pwr_boots':
+        circ(0, 0, 1.0, INK, col, 0.18)
+        poly([(-0.56, 0.08), (0, -0.54), (0.56, 0.08)], None, col, 0.24, close=False)
+        poly([(-0.56, 0.56), (0, -0.06), (0.56, 0.56)], None, col, 0.24, close=False)
+
+    # ---------- AMMO / ADRENALINE ----------
+    elif sym_key == 'ammo_mag':
+        poly(_rect_pts(-0.92, -0.82, 1.84, 1.64), INK, col, 0.26)
+        line(-0.42, -0.44, -0.42, 0.44, col, 0.26)
+        line(0.0, -0.44, 0.0, 0.44, col, 0.26)
+        line(0.42, -0.44, 0.42, 0.44, col, 0.26)
+    elif sym_key == 'adren_pill':
+        poly(_rect_pts(-0.96, -0.54, 1.92, 1.08), INK, col, 0.26)
+        poly(_rect_pts(-0.78, -0.34, 0.78, 0.68), col)
+
+    # ---------- OBJECTIVES ----------
+    elif sym_key == 'obj_core':
+        circ(0, 0, 1.55, col, None, 0.1, 0.16)
+        poly(_reg_poly(6, 1.0, math.pi / 6), INK, col, 0.22)
+        circ(0, 0, 0.38, col)
+    elif sym_key == 'obj_node':
+        circ(0, 0, 1.45, col, None, 0.1, 0.14)
+        poly(_reg_poly(8, 1.0, math.pi / 8), INK, col, 0.22)
+        poly(star((0, 0), 0.54, 0.2, 4), col)
+    elif sym_key == 'obj_flag':
+        circ(0, 0, 1.55, col, None, 0.1, 0.16)
+        circ(0, 0, 1.0, INK, col, 0.22)
+        line(-0.28, 0.52, -0.28, -0.56, EDGE, 0.16)
+        poly([(-0.28, -0.56), (0.54, -0.26), (-0.28, 0.04)], col)
+    elif sym_key == 'obj_goal':
+        circ(0, 0, 1.48, col, None, 0.1, 0.16)
+        circ(0, 0, 1.0, INK, col, 0.24)
+        circ(0, 0, 0.46, None, WHITE, 0.16)
+    elif sym_key == 'obj_bomb':
+        circ(0, 0, 1.45, col, None, 0.1, 0.18)
+        circ(0, 0, 0.96, col, INK, 0.2)
+        line(-0.82, 0, 0.82, 0, INK, 0.18)
+        circ(0, 0, 0.24, INK)
+    elif sym_key == 'obj_dom':
+        circ(0, 0, 1.4, col, None, 0.1, 0.15)
+        poly([(0, -1), (1, 0), (0, 1), (-1, 0)], INK, col, 0.22)
+        if badge:
+            sheet.text(c, str(badge), r * 0.95, col, 'mm', 'bold')
+        else:
+            circ(0, 0, 0.3, col)
+    elif sym_key == 'obj_as':
+        circ(0, 0, 1.4, col, None, 0.1, 0.15)
+        poly([(0, -1), (1, 0), (0, 1), (-1, 0)], INK, col, 0.22)
+        sheet.text(c, str(badge or '!'), r * 0.92, col, 'mm', 'bold')
+
+    # ---------- NAVIGATION ----------
+    elif sym_key == 'nav_tele':
+        circ(0, 0, 0.96, INK, col, 0.26)
+        circ(0, 0, 0.44, None, col, 0.18)
+    elif sym_key == 'nav_jump':
+        poly([(-0.58, 0.1), (0, -0.52), (0.58, 0.1)], None, col, 0.28, close=False)
+        poly([(-0.58, 0.64), (0, 0.02), (0.58, 0.64)], None, col, 0.28, close=False)
+    elif sym_key == 'nav_lift':
+        poly(_rect_pts(-0.92, -0.78, 1.84, 1.56), (40, 50, 74), col, 0.22)
+        poly([(-0.36, -0.14), (0, -0.5), (0.36, -0.14)], None, WHITE, 0.18, close=False)
+        poly([(-0.36, 0.18), (0, 0.54), (0.36, 0.18)], None, WHITE, 0.18, close=False)
+    elif sym_key == 'nav_spawn':
+        poly([(1.1, 0), (-0.55, 0.72), (-0.18, 0), (-0.55, -0.72)], col, INK, 0.2, 0.95)
+    else:
+        circ(0, 0, 0.85, INK, col, 0.22)
+        circ(0, 0, 0.3, col)
+
+
+def draw_sheet(atlas, level_idx, out_base, width=4096, paths=False, routes=None, rotate=True, overview=False,
+               show_labels=False, write_png=True):
     levels = atlas['levels']
     lev = None if overview else levels[level_idx]
     H = round(width * 9 / 16)
@@ -320,16 +809,19 @@ def draw_sheet(atlas, level_idx, out_base, width=4096, paths=False, routes=None,
         own = [p[:2] for f in atlas['floors'] if lev['z0'] <= f['z'] < lev['z1'] for p in f['v']]
         if own:
             full = View(atlas, rotate, box, pts)
+
             def extent(ps):
                 r = [full._rot(p) for p in ps]
                 return (max(q[0] for q in r) - min(q[0] for q in r)) * (max(q[1] for q in r) - min(q[1] for q in r))
+
             if extent(own) < 0.2 * extent(pts):
                 frame = own
     view = View(atlas, rotate, box, pts, frame)
     u = width / 4096.0  # line widths and sizes scale with the sheet
 
-    # grid: 512 uu
-    g = 512
+    # grid: adaptive 512..2048 uu
+    span = max(atlas['bounds'][3] - atlas['bounds'][0], atlas['bounds'][4] - atlas['bounds'][1])
+    g = 2048 if span > 14000 else (1024 if span > 7000 else 512)
     minx, miny = atlas['bounds'][0] - g, atlas['bounds'][1] - g
     maxx, maxy = atlas['bounds'][3] + g, atlas['bounds'][4] + g
     x = math.floor(minx / g) * g
@@ -368,6 +860,7 @@ def draw_sheet(atlas, level_idx, out_base, width=4096, paths=False, routes=None,
         return overview or in_level(z, lev)
 
     # lifts and doors
+    has_lift = False
     for mv in atlas['movers']:
         if not here(mv['z']) and not (mv['lift'] and here(mv['z'] + max((t[2] for t in mv['travel']), default=0))):
             continue
@@ -376,12 +869,13 @@ def draw_sheet(atlas, level_idx, out_base, width=4096, paths=False, routes=None,
         sheet.poly(P, (40, 50, 74), col, 2.0 * u, 0.9)
         hatch(sheet, mv['poly'], view, col, 0.45, 26 * u / view.s if view.s else 30)
         if mv['lift']:
-            c = centroid(P)
-            rise = max((t[2] for t in mv['travel']), key=abs, default=0)
-            # under the lift, not on it: a jump pad or an item often sits on the lift itself
-            below = max(p[1] for p in P) + 14 * u
-            sheet.text((c[0], below), ('LIFT ' + ('+' if rise > 0 else '') + f'{rise:.0f}'), 15 * u, col, 'mm',
-                       'bold', 1.0, 0.12, halo=4 * u)
+            has_lift = True
+            if show_labels:
+                c = centroid(P)
+                rise = max((t[2] for t in mv['travel']), key=abs, default=0)
+                below_y = max(p[1] for p in P) + 14 * u
+                sheet.text((c[0], below_y), ('LIFT ' + ('+' if rise > 0 else '') + f'{rise:.0f}'), 15 * u, col, 'mm',
+                           'bold', 1.0, 0.12, halo=4 * u)
 
     if paths:
         P = atlas['nav']['points']
@@ -399,21 +893,52 @@ def draw_sheet(atlas, level_idx, out_base, width=4096, paths=False, routes=None,
             if len(pts2) > 2:
                 sheet.line(pts2, TEAM.get(tr.get('team', 0), COL['route']), 1.6 * u, 0.18)
 
-    # things
+    # Onslaught PowerNode links
+    has_onslinks = False
+    for a, b in atlas.get('onslinks', []):
+        if here(a[2]) or here(b[2]):
+            has_onslinks = True
+            sheet.line([view(a[:2]), view(b[:2])], COL['node'], 5 * u, 0.55, dash=(22 * u, 12 * u))
+
+    # things (distinct symbols; optional labels only when show_labels=True)
     labels = []
-    for t in sorted(atlas['things'], key=lambda t: ['jumppad', 'teleporter', 'ammo', 'health', 'armor', 'powerup',
-                                                    'weapon', 'spawn', 'flag'].index(t['cat'])):
+    legend_map = {}  # dedup key -> (sort_rank, sym_key, color, legend_label, badge)
+    order = ['jumppad', 'teleporter', 'ammo', 'adrenaline', 'health', 'armor', 'powerup', 'turret', 'vehicle',
+             'weapon', 'spawn', 'dompoint', 'controlpoint', 'bomb', 'goal', 'objective', 'node', 'core', 'flag']
+    for t in sorted((t for t in atlas['things'] if t['cat'] in order), key=lambda t: order.index(t['cat'])):
         if not here(t['loc'][2]):
             continue
         c = view(t['loc'][:2])
         draw_thing(sheet, t, c, view, u, labels, here)
-    for (x, y), s, col, size in labels:
-        sheet.text((x, y), s, size, col, 'lm', 'bold', 1.0, 0.10, halo=5 * u)
+        sym_key, col, _, leg_lbl, rank, _ = symbol_spec(t, GAME)
+        # Keep legend crisp: deduplicate generic/team items cleanly
+        if sym_key in ('obj_core', 'obj_flag', 'obj_goal', 'nav_spawn'):
+            dedup = sym_key
+            leg_col = TEAM[0] if sym_key != 'nav_spawn' else TEAM[0]
+        elif sym_key == 'wpn_generic':
+            dedup = (sym_key, leg_lbl)
+            leg_col = col
+        else:
+            dedup = sym_key
+            leg_col = col
+        if dedup not in legend_map:
+            badge = 'A' if sym_key == 'obj_dom' else ('1' if sym_key == 'obj_as' else None)
+            legend_map[dedup] = (rank, sym_key, leg_col, leg_lbl, badge)
 
-    draw_panel(sheet, atlas, lev, levels, width, H, panel, m, u, view, overview, paths, routes)
+    if has_lift:
+        legend_map['nav_lift'] = (52, 'nav_lift', COL['lift'], 'LIFT', None)
+
+    if show_labels:
+        for (x, y), s, col, size in labels:
+            sheet.text((x, y), s, size, col, 'lm', 'bold', 1.0, 0.10, halo=5 * u)
+
+    legend_rows = sorted(legend_map.values(), key=lambda r: (r[0], r[3]))
+    draw_panel(sheet, atlas, lev, levels, width, H, panel, m, u, view, overview, paths, routes,
+               legend_rows, has_onslinks, span)
     os.makedirs(os.path.dirname(os.path.abspath(out_base)), exist_ok=True)
     sheet.svg(out_base + '.svg')
-    sheet.png(out_base + '.png')
+    if write_png:
+        sheet.png(out_base + '.png')
     return out_base
 
 
@@ -435,61 +960,16 @@ def hatch(sheet, poly, view, col, alpha, step):
         k += step
 
 
-def star(c, r1, r2, n=5, rot=-math.pi / 2):
-    return [(c[0] + (r1 if i % 2 == 0 else r2) * math.cos(rot + i * math.pi / n),
-             c[1] + (r1 if i % 2 == 0 else r2) * math.sin(rot + i * math.pi / n)) for i in range(2 * n)]
-
-
 def draw_thing(sheet, t, c, view, u, labels, here):
     cat, cls = t['cat'], t['cls'].lower()
     x, y = c
-    if cat == 'weapon':
-        r = 13 * u
-        sheet.poly([(x, y - r), (x + r, y), (x, y + r), (x - r, y)], INK, COL['weapon'], 2.6 * u)
-        sheet.poly([(x, y - r * .45), (x + r * .45, y), (x, y + r * .45), (x - r * .45, y)], COL['weapon'], None)
-        labels.append(((x + r + 6 * u, y), WEAPON_NAMES.get(cls, t['cls'].upper()), COL['weapon'], 15 * u))
-    elif cat == 'health':
-        big = cls in ('healthpack', 'superhealth')
-        r, w = (12 if big else 8) * u, (4 if big else 2.8) * u
-        sheet.circle(c, r + 3 * u, INK, None)
-        sheet.poly([(x - w, y - r), (x + w, y - r), (x + w, y - w), (x + r, y - w), (x + r, y + w), (x + w, y + w),
-                    (x + w, y + r), (x - w, y + r), (x - w, y + w), (x - r, y + w), (x - r, y - w), (x - w, y - w)],
-                   COL['health'], None)
-        if big:
-            labels.append(((x + r + 6 * u, y), 'KEG', COL['health'], 14 * u))
-    elif cat == 'armor':
-        r = 12 * u
-        P = [(x - r, y - r * .8), (x + r, y - r * .8), (x + r * .85, y + r * .1), (x, y + r * 1.05),
-             (x - r * .85, y + r * .1)]
-        sheet.poly(P, COL['armor'], INK, 2 * u)
-        labels.append(((x + r + 6 * u, y), ARMOR_NAMES.get(cls, 'ARMOR'), COL['armor'], 14 * u))
-    elif cat == 'ammo':
-        r = 4.5 * u
-        sheet.poly([(x - r, y - r), (x + r, y - r), (x + r, y + r), (x - r, y + r)], COL['ammo'], INK, 1.2 * u, 0.9)
-    elif cat == 'powerup':
-        sheet.circle(c, 22 * u, None, COL['powerup'], 1.6 * u, 0.6)
-        sheet.poly(star(c, 15 * u, 6.5 * u), COL['powerup'], INK, 1.6 * u)
-        labels.append(((x + 26 * u, y), POWERUP_NAMES.get(cls, t['cls'].upper()), COL['powerup'], 15 * u))
-    elif cat == 'spawn':
-        col = TEAM.get(t.get('team', 0), TEAM[255])
-        dx, dy = view.dir(t.get('yaw', 0))
-        r = 13 * u
-        tip = (x + dx * r * 1.3, y + dy * r * 1.3)
-        lft = (x - dx * r * .6 - dy * r * .75, y - dy * r * .6 + dx * r * .75)
-        rgt = (x - dx * r * .6 + dy * r * .75, y - dy * r * .6 - dx * r * .75)
-        sheet.poly([tip, lft, (x - dx * r * .2, y - dy * r * .2), rgt], col, INK, 1.4 * u, 0.95)
-    elif cat == 'flag':
-        col = TEAM.get(t.get('team', 0), TEAM[255])
-        for rr, a in ((70, 0.10), (46, 0.22)):
-            sheet.circle(c, rr * u, col, None, 1.0, a)
-        sheet.circle(c, 30 * u, INK, col, 4 * u)
-        sheet.line([(x - 8 * u, y + 15 * u), (x - 8 * u, y - 17 * u)], EDGE, 3 * u)
-        sheet.poly([(x - 8 * u, y - 17 * u), (x + 14 * u, y - 10 * u), (x - 8 * u, y - 2 * u)], col, None)
-        labels.append(((x + 40 * u, y), ['RED', 'BLUE', 'GREEN', 'GOLD'][t.get('team', 0) % 4] + ' FLAG', col,
-                       20 * u))
-    elif cat == 'teleporter':
-        sheet.circle(c, 16 * u, INK, COL['teleporter'], 3 * u)
-        sheet.circle(c, 7 * u, None, COL['teleporter'], 2 * u)
+    sym_key, col, r_base, leg_lbl, _, oriented = symbol_spec(t, GAME)
+    if t.get('legend') and cat in ('core', 'goal', 'node', 'bomb', 'dompoint', 'controlpoint', 'objective', 'flag'):
+        r_base = min(r_base, 16.0)
+    r = r_base * u
+
+    # Teleporter destination link & jump pad trajectory arc
+    if cat == 'teleporter':
         d = t.get('dest')
         if d and here(d[2]):
             sheet.line([c, view(d[:2])], COL['teleporter'], 2.0 * u, 0.6, dash=(10 * u, 8 * u))
@@ -500,98 +980,169 @@ def draw_thing(sheet, t, c, view, u, labels, here):
             dx, dy = view._rot((k[0] / h, k[1] / h))
         else:
             dx, dy = 0.0, -1.0
-        reach = min(900.0, h * (2 * max(k[2], 1) / 950.0)) * view.s  # flight distance at normal gravity
-        end = (x + dx * reach, y + dy * reach)
-        sheet.line([c, end], COL['jumppad'], 2.2 * u, 0.7, dash=(4 * u, 7 * u))
-        for off in (0, 9):
-            px, py = x + dx * off * u, y + dy * off * u
-            sheet.line([(px - dx * 8 * u - dy * 9 * u, py - dy * 8 * u + dx * 9 * u), (px + dx * 4 * u, py + dy * 4 * u),
-                        (px - dx * 8 * u + dy * 9 * u, py - dy * 8 * u - dx * 9 * u)], COL['jumppad'], 3.2 * u)
+        reach = min(900.0, h * (2 * max(k[2], 1) / 950.0)) * view.s
+        if reach > 10 * u:
+            sheet.line([c, (x + dx * reach, y + dy * reach)], COL['jumppad'], 2.2 * u, 0.7, dash=(4 * u, 7 * u))
+        ang = math.atan2(dy, dx) + math.pi / 2
+        draw_symbol(sheet, sym_key, col, c, r, angle=ang)
+        return
+
+    ang = 0.0
+    if oriented:
+        dx, dy = view.dir(t.get('yaw', 0))
+        ang = math.atan2(dy, dx)
+
+    badge = None
+    if sym_key == 'obj_dom':
+        lb = t.get('label', '')
+        badge = lb if len(lb) <= 2 else ''
+    elif sym_key == 'obj_as':
+        n = t.get('order')
+        badge = str(n) if n else '!'
+
+    draw_symbol(sheet, sym_key, col, c, r, angle=ang, badge=badge)
+
+    # Optional on-map labels (only rendered when draw_sheet(..., show_labels=True))
+    if cat == 'weapon':
+        name = WEAPON_NAMES.get(cls, t['cls'].upper())
+        if t.get('locker'):
+            name = ' / '.join(WEAPON_NAMES.get(w.lower(), w.upper()) for w in t['locker'])
+        labels.append(((x + r + 6 * u, y), name, col, 15 * u))
+    elif cat == 'health' and sym_key == 'hlth_keg':
+        labels.append(((x + r + 6 * u, y), 'KEG', col, 14 * u))
+    elif cat == 'armor':
+        labels.append(((x + r + 6 * u, y), ARMOR_NAMES.get(cls, 'ARMOR'), col, 14 * u))
+    elif cat == 'powerup':
+        labels.append(((x + r + 8 * u, y), POWERUP_NAMES.get(cls, t['cls'].upper()), col, 15 * u))
+    elif cat == 'flag':
+        labels.append(((x + r + 10 * u, y), ['RED', 'BLUE', 'GREEN', 'GOLD'][t.get('team', 0) % 4] + ' FLAG', col, 20 * u))
+    elif cat in ('core', 'goal'):
+        name = ['RED', 'BLUE'][t.get('team', 0) % 2] + (' CORE' if cat == 'core' else ' GOAL')
+        labels.append(((x + r + 10 * u, y), name, col, 20 * u))
+    elif cat == 'node':
+        labels.append(((x + r + 6 * u, y), 'NODE', col, 15 * u))
+    elif cat in ('bomb', 'dompoint', 'controlpoint'):
+        s = 'BALL' if cat == 'bomb' else t.get('label', '?')
+        labels.append(((x + r + 8 * u, y), 'BALL' if cat == 'bomb' else 'POINT ' + s, col, 17 * u))
+    elif cat == 'objective':
+        labels.append(((x + r + 6 * u, y), t.get('label', '').upper()[:34], col, 14 * u))
+    elif cat == 'vehicle':
+        labels.append(((x + r + 6 * u, y), t.get('label', 'VEHICLE'), col, 13 * u))
 
 
-def draw_panel(sheet, atlas, lev, levels, W, H, panel, m, u, view, overview, paths, routes):
+def draw_panel(sheet, atlas, lev, levels, W, H, panel, m, u, view, overview, paths, routes,
+               legend_rows=None, has_onslinks=False, span=4096):
     x0 = W - panel - m * 0.2
     sheet.line([(x0, m), (x0, H - m)], (60, 74, 98), 1.4 * u)
-    px = x0 + m * 0.9
+    px = x0 + m * 0.85
+    pw = W - m * 0.7 - px
     y = m + 20 * u
-    sheet.text((px, y), 'UT99 MAP ATLAS', 20 * u, (140, 160, 190), 'lt', 'normal', 1.0, 0.35)
+    sheet.text((px, y), ATLAS_HEADER, 20 * u, (140, 160, 190), 'lt', 'normal', 1.0, 0.35)
     y += 54 * u
     name = atlas['map']
-    size = 74 * u if len(name) < 14 else (60 * u if len(name) < 20 else 46 * u)
+    size = 72 * u if len(name) < 14 else (58 * u if len(name) < 20 else 44 * u)
     sheet.text((px, y), name.upper(), size, EDGE, 'lt', 'bold')
     y += size * 1.25
     if overview:
         sub = f'ALL {len(levels)} LEVELS' if len(levels) > 1 else 'FLOOR PLAN'
     else:
         sub = (lev['name'].upper() + f'  OF {len(levels)}') if len(levels) > 1 else 'FLOOR PLAN'
-    sheet.text((px, y), sub, 26 * u, (226, 190, 120), 'lt', 'normal', 1.0, 0.25)
-    y += 80 * u
+    sheet.text((px, y), sub, 25 * u, (226, 190, 120), 'lt', 'normal', 1.0, 0.25)
+    y += 72 * u
 
     # level stack diagram
     if len(levels) > 1:
+        zs = []
+        for lv in levels:
+            fz = sorted(f['z'] for f in atlas['floors'] if lv['z0'] <= f['z'] < lv['z1'])
+            zs.append(fz[len(fz) // 2] if fz else (zs[-1] if zs else 0.0))
+        bw, bh, skew = panel * 0.52, 26 * u, 24 * u
+        span_z = max(1.0, zs[-1] - zs[0])
+        room = min((len(levels) - 1) * 58 * u, 260 * u)
+        tops = [0.0]
+        for i in range(1, len(levels)):
+            gap = max(bh + 7 * u, room * (zs[i] - zs[i - 1]) / span_z)
+            tops.append(tops[-1] + gap)
         for i in range(len(levels) - 1, -1, -1):
             active = overview or levels[i] is lev
-            bw, bh = panel * 0.55, 30 * u
-            yy = y + (len(levels) - 1 - i) * (bh + 12 * u)
-            skew = 26 * u
+            yy = y + tops[-1] - tops[i]
             P = [(px + skew, yy), (px + bw + skew, yy), (px + bw, yy + bh), (px, yy + bh)]
             sheet.poly(P, (214, 176, 112) if active else (34, 48, 70), (120, 140, 170), 1.2 * u)
-            sheet.text((px + bw + skew + 16 * u, yy + bh / 2), levels[i]['name'].upper(), 17 * u,
-                       EDGE if active else (110, 126, 150), 'lm', 'bold' if active else 'normal', 1.0, 0.15)
-        y += len(levels) * (30 * u + 12 * u) + 40 * u
+            label = levels[i]['name'].upper() + (f'   +{(zs[i] - zs[0]) / 52.5:.0f} M' if i else '')
+            sheet.text((px + bw + skew + 14 * u, yy + bh / 2), label, 16 * u,
+                       EDGE if active else (110, 126, 150), 'lm', 'bold' if active else 'normal', 1.0, 0.14)
+        y += tops[-1] + bh + 44 * u
 
-    # legend
-    rows = [('weapon', 'WEAPON'), ('health', 'HEALTH  ·  KEG'), ('armor', 'ARMOR  ·  PADS  ·  BELT'),
-            ('ammo', 'AMMO'), ('powerup', 'POWER-UP'), ('spawn', 'PLAYER START'), ('teleporter', 'TELEPORTER'),
-            ('jumppad', 'JUMP PAD'), ('lift', 'LIFT')]
-    present = {t['cat'] for t in atlas['things']} | ({'lift'} if any(mv['lift'] for mv in atlas['movers']) else set())
-    sheet.text((px, y), 'LEGEND', 17 * u, (140, 160, 190), 'lt', 'normal', 1.0, 0.35)
-    y += 46 * u
-    for cat, label in rows:
-        if cat not in present:
-            continue
-        c = (px + 16 * u, y)
-        if cat == 'lift':
-            sq = [(c[0] - 13 * u, c[1] - 10 * u), (c[0] + 13 * u, c[1] - 10 * u), (c[0] + 13 * u, c[1] + 10 * u),
-                  (c[0] - 13 * u, c[1] + 10 * u)]
-            sheet.poly(sq, (40, 50, 74), COL['lift'], 2 * u)
-        else:
-            fake = dict(cat=cat, cls='', loc=[0, 0, 0], yaw=-16384 + round(view.ang * 32768 / math.pi), team=0,
-                        kick=[0, 0, 0])
-            draw_thing(sheet, fake, c, view, u, [], lambda z: False)
-        sheet.text((px + 50 * u, y), label, 18 * u, (200, 210, 225), 'lm', 'normal', 1.0, 0.12)
-        y += 44 * u
+    # Anchor scale bar & height ramp near the bottom so a dense legend never collides
+    yb = H - m - 40 * u
+    y_ramp = yb - 134 * u
+    avail_h = max(240 * u, y_ramp - y - 72 * u)
+
+    # Dynamic Symbol Legend (exact distinct symbols present on this sheet)
+    sheet.text((px, y), 'SYMBOL LEGEND', 17 * u, (140, 160, 190), 'lt', 'normal', 1.0, 0.32)
+    y += 42 * u
+
+    items = list(legend_rows or [])
+    line_items = []
+    if has_onslinks:
+        line_items.append(('line', COL['node'], True, 'POWER LINKS'))
     if paths:
-        sheet.line([(px + 2 * u, y), (px + 30 * u, y)], COL['path'], 2 * u, 0.7)
-        sheet.text((px + 50 * u, y), 'BOT PATH NETWORK', 18 * u, (200, 210, 225), 'lm', 'normal', 1.0, 0.12)
-        y += 44 * u
+        line_items.append(('line', COL['path'], False, 'BOT PATHS'))
     if routes:
-        sheet.line([(px + 2 * u, y), (px + 30 * u, y)], TEAM[0], 2 * u, 0.8)
-        sheet.text((px + 50 * u, y), 'REAL PLAYER ROUTES', 18 * u, (200, 210, 225), 'lm', 'normal', 1.0, 0.12)
-        y += 44 * u
+        line_items.append(('line', TEAM[0], False, 'PLAYER ROUTES'))
 
-    # height ramp
-    y += 18 * u
-    sheet.text((px, y), 'FLOOR HEIGHT', 17 * u, (140, 160, 190), 'lt', 'normal', 1.0, 0.35)
-    y += 38 * u
+    total_rows = len(items) + len(line_items)
+    two_col = total_rows > 16 or (total_rows * 52 * u > avail_h and total_rows > 8)
+    cols = 2 if two_col else 1
+    rows_per_col = math.ceil(total_rows / cols) if total_rows else 1
+    row_h = min((54 if two_col else 50) * u, avail_h / max(1, rows_per_col))
+    sym_r = min(15.5 * u, row_h * 0.34)
+    font_sz = min((15.5 if two_col else 18.0) * u, row_h * 0.42)
+    col_w = pw / cols
+
+    combined = [('sym', sym_key, col, lbl, badge) for _, sym_key, col, lbl, badge in items] + line_items
+    for idx, entry in enumerate(combined):
+        ci = idx // rows_per_col if two_col else 0
+        ri = idx % rows_per_col if two_col else idx
+        ex = px + ci * col_w
+        ey = y + ri * row_h + row_h * 0.35
+        if entry[0] == 'sym':
+            _, sym_key, col, lbl, badge = entry
+            draw_symbol(sheet, sym_key, col, (ex + sym_r + 2 * u, ey), sym_r, angle=0.0, badge=badge)
+            sheet.text((ex + sym_r * 2.4 + 12 * u, ey), lbl, font_sz, (212, 222, 236), 'lm', 'normal', 1.0, 0.08)
+        else:
+            _, col, is_dash, lbl = entry
+            dash = (9 * u, 6 * u) if is_dash else None
+            sheet.line([(ex + 2 * u, ey), (ex + sym_r * 2.1, ey)], col, 2.8 * u, 0.85, dash=dash)
+            sheet.text((ex + sym_r * 2.4 + 12 * u, ey), lbl, font_sz, (212, 222, 236), 'lm', 'normal', 1.0, 0.08)
+
+    # height ramp (cleanly anchored above scale bar)
+    sheet.text((px, y_ramp), 'FLOOR HEIGHT', 16 * u, (140, 160, 190), 'lt', 'normal', 1.0, 0.32)
+    yr_bar = y_ramp + 34 * u
     n = 40
-    bw = panel * 0.6
+    bw = panel * 0.62
     for i in range(n):
         xx = px + bw * i / n
-        sheet.poly([(xx, y), (xx + bw / n + 0.5, y), (xx + bw / n + 0.5, y + 16 * u), (xx, y + 16 * u)],
-                   height_color(i / (n - 1)), None)
-    sheet.text((px, y + 34 * u), 'LOW', 14 * u, (140, 160, 190), 'lm', 'normal', 1.0, 0.2)
-    sheet.text((px + bw, y + 34 * u), 'HIGH', 14 * u, (140, 160, 190), 'rm', 'normal', 1.0, 0.2)
+        sheet.poly([(xx, yr_bar), (xx + bw / n + 0.5, yr_bar), (xx + bw / n + 0.5, yr_bar + 15 * u),
+                    (xx, yr_bar + 15 * u)], height_color(i / (n - 1)), None)
+    sheet.text((px, yr_bar + 32 * u), 'LOW', 13.5 * u, (140, 160, 190), 'lm', 'normal', 1.0, 0.2)
+    sheet.text((px + bw, yr_bar + 32 * u), 'HIGH', 13.5 * u, (140, 160, 190), 'rm', 'normal', 1.0, 0.2)
 
-    # scale bar: 1024 uu
-    yb = H - m - 40 * u
-    L = 1024 * view.s
+    # adaptive scale bar (1024 / 2048 / 4096 UU so huge maps stay crisp)
+    target_uu = 4096 if span > 18000 else (2048 if span > 9000 else 1024)
+    L = target_uu * view.s
+    while L > bw * 1.15 and target_uu > 256:
+        target_uu //= 2
+        L = target_uu * view.s
+    while L < bw * 0.25 and target_uu < 8192:
+        target_uu *= 2
+        L = target_uu * view.s
     sheet.line([(px, yb), (px + L, yb)], EDGE, 2.4 * u)
     for k in range(5):
         xx = px + L * k / 4
         sheet.line([(xx, yb - (10 if k % 4 == 0 else 6) * u), (xx, yb)], EDGE, 2 * u)
     sheet.text((px, yb + 24 * u), '0', 14 * u, (160, 176, 200), 'mm')
-    sheet.text((px + L, yb + 24 * u), '1024 UU', 14 * u, (160, 176, 200), 'mm', 'normal', 1.0, 0.15)
+    sheet.text((px + L, yb + 24 * u), f'{target_uu} UU', 14 * u, (160, 176, 200), 'mm', 'normal', 1.0, 0.15)
 
 
 def main(argv=None):
@@ -603,6 +1154,8 @@ def main(argv=None):
     ap.add_argument('--routes')
     ap.add_argument('--no-rotate', action='store_true')
     ap.add_argument('--level', type=int)
+    ap.add_argument('--labels', action='store_true', help='overlay item text labels on the floor plan')
+    ap.add_argument('--svg-only', action='store_true', help='skip PNG rasterization and only write SVG')
     a = ap.parse_args(argv)
     atlas = json.load(open(a.atlas))
     routes = json.load(open(a.routes))['trails'] if a.routes else None
@@ -611,12 +1164,12 @@ def main(argv=None):
     for i in idx:
         suffix = f'_L{i + 1}' if len(atlas['levels']) > 1 else ''
         out = draw_sheet(atlas, i, os.path.join(a.outdir, name + suffix), a.width, a.paths, routes,
-                         not a.no_rotate)
-        print('wrote', out + '.png/.svg')
+                         not a.no_rotate, show_labels=a.labels, write_png=not a.svg_only)
+        print('wrote', out + ('.svg' if a.svg_only else '.png/.svg'))
     if len(atlas['levels']) > 1 and not a.level:
         out = draw_sheet(atlas, 0, os.path.join(a.outdir, name + '_all'), a.width, a.paths, routes,
-                         not a.no_rotate, overview=True)
-        print('wrote', out + '.png/.svg')
+                         not a.no_rotate, overview=True, show_labels=a.labels, write_png=not a.svg_only)
+        print('wrote', out + ('.svg' if a.svg_only else '.png/.svg'))
 
 
 if __name__ == '__main__':

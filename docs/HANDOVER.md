@@ -293,6 +293,14 @@ output, AMF "HQ" (~78 Mbit/s), path `C:/Games/UTVideo/recordings` (forward slash
     not hide each other. First person never shows it, but every follow, orbit or path camera shows a half-transparent
     ghost the whole run. `ddsolid 1` (DDWatcher.SolidFix, off by default) sets translucent player pawns and their
     weapons back to STY_Normal every tick; send it after the seek, before recording (Render-Clip `-Exec 'ddsolid 1'`).
+59. **Jumps that a contact sheet hides.** A digital zoom that eases in over a shot and a next shot without that zoom
+    make a cut where the same picture jumps; every frame looks fine on its own. And a partial re-render that starts
+    where the jump became visible, not where the change that causes it starts, leaves a smaller jump at the seam.
+    Re-render from where the change begins, then run `python tools\jump_check.py FILM.mp4 --cuts plan.json` over the
+    whole film before showing it (exit code 1 on a jump; flashes and light changes are listed, not failed).
+60. **Clean camera before capture.** Check every planned camera with `tools\mind\mind_clean.py` (see
+    `docs/INSIDE-THE-MIND.md`, Footage checks) before a capture run: clipping, blocked views and a subject that leaves
+    the frame at the key moment were each found only in a finished cut before.
 - `tools/plan_chain.py` is the "Chain Reaction" planner: a shock-combo best-of in three acts, each act's first
   detonation on a music drop, crane shots absorbing the slack. `tools/check_plan_deaths.py <plan>` lists the player's
   own deaths inside a plan's shots, which should not be shown unasked.

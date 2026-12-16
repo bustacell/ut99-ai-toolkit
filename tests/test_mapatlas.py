@@ -196,8 +196,24 @@ class Sheets(unittest.TestCase):
             svg = open(base + ".svg", encoding="utf-8").read()
             self.assertTrue(svg.startswith("<svg"))
             self.assertIn("CTF-TEST", svg)
+        self.assertIn("SYMBOL LEGEND", open(os.path.join(d, "L1.svg"), encoding="utf-8").read())
         self.assertIn("SHOCK", open(os.path.join(d, "L1.svg"), encoding="utf-8").read())
         self.assertNotIn("SHOCK", open(os.path.join(d, "L0.svg"), encoding="utf-8").read())
+
+    def test_labels_opt_in_and_svg_only(self):
+        a = self.atlas()
+        d = tempdir(self)
+        base_clean = atlas_draw.draw_sheet(a, 1, os.path.join(d, "clean"), width=640, write_png=False)
+        base_lbl = atlas_draw.draw_sheet(a, 1, os.path.join(d, "labeled"), width=640, show_labels=True, write_png=False)
+        self.assertFalse(os.path.exists(base_clean + ".png"))
+        self.assertTrue(os.path.exists(base_clean + ".svg"))
+        svg_clean = open(base_clean + ".svg", encoding="utf-8").read()
+        svg_lbl = open(base_lbl + ".svg", encoding="utf-8").read()
+        # Clean sheet has Shock Rifle in the right-hand legend without halo-stroked on-map label text
+        self.assertIn("SHOCK RIFLE", svg_clean)
+        self.assertNotIn('paint-order="stroke"', svg_clean)
+        # Opt-in show_labels=True restores halo-stroked on-map labels
+        self.assertIn('paint-order="stroke"', svg_lbl)
 
     def test_red_base_on_the_left(self):
         a = self.atlas()

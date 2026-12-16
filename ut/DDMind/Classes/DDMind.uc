@@ -12,6 +12,11 @@
 //   GOAL   GoalString change (Epic's own debug text, rarely set)
 //   COMBO  the bot's shock rifle entered its ComboMove state (a shock combo attempt)
 //   KILL   killer and victim (to align the log with a demo recorded at the same time)
+//   DMG    every hit on a pawn: attacker, victim, damage after the game's own scaling, damage type, victim health
+//          before the hit, hit height (0 = feet, 1 = top of the collision cylinder). A sniper headshot is
+//          type=Decapitated (the head comes off); a combo hit comes from the blast right after a BOOM line
+//   BOOM   a shock combo really detonated (an ut_ComboRing appeared): instigator and location. COMBO above is only the
+//          attempt; many attempts never detonate
 // Ids are PlayerReplicationInfo.PlayerID ("p<n>"), other actors by object name.
 // The mutator is hidden and not replicated, so a demo recorded alongside does not need it.
 //=============================================================================
@@ -35,6 +40,7 @@ var byte KCombo[64];       // 1 = weapon was in ComboMove last tick (bool arrays
 function PostBeginPlay()
 {
 	Super.PostBeginPlay();
+	Level.Game.RegisterDamageMutator(self);
 	Log("MIND|HELLO|t=" $ Level.TimeSeconds $ "|game=" $ Level.Game.Class $ "|map=" $ Level.GetURLMap(), 'DDMind');
 }
 
@@ -119,12 +125,19 @@ function Sample(Bot B)
 
 function Tick(float DeltaTime)
 {
+	local ut_ComboRing R;
 	local Pawn P;
 	local Bot B;
 	local int i;
 	local bool bSample, bCombo;
 	local name N;
 
+	foreach AllActors(class'ut_ComboRing', R)
+		if (R.Tag != 'DDSeen')
+		{
+			R.Tag = 'DDSeen';
+			Log("MIND|BOOM|t=" $ Level.TimeSeconds $ "|id=" $ AId(R.Instigator) $ "|loc=" $ V(R.Location), 'DDMind');
+		}
 	Accum += DeltaTime;
 	if (Accum >= Interval)
 	{
@@ -177,6 +190,20 @@ function Tick(float DeltaTime)
 		if (bSample)
 			Sample(B);
 	}
+}
+
+function MutatorTakeDamage(out int ActualDamage, Pawn Victim, Pawn InstigatedBy, out Vector HitLocation,
+	out Vector Momentum, name DamageType)
+{
+	local float H;
+
+	if (Victim != None && Victim.PlayerReplicationInfo != None)
+	{
+		H = 0.5 + 0.5 * (HitLocation.Z - Victim.Location.Z) / FMax(Victim.CollisionHeight, 1);
+		Log("MIND|DMG|t=" $ Level.TimeSeconds $ "|by=" $ AId(InstigatedBy) $ "|to=" $ AId(Victim) $ "|dmg=" $ ActualDamage
+			$ "|type=" $ DamageType $ "|hp=" $ Victim.Health $ "|h=" $ H, 'DDMind');
+	}
+	Super.MutatorTakeDamage(ActualDamage, Victim, InstigatedBy, HitLocation, Momentum, DamageType);
 }
 
 function ScoreKill(Pawn Killer, Pawn Other)
