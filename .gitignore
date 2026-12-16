@@ -17,3 +17,4 @@ __pycache__/
 
 # private terms for tools/check_private.py (never commit)
 private-terms.txt
+config.json.bak

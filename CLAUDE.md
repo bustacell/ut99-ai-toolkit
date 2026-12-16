@@ -2,7 +2,8 @@
 
 An AI toolkit for Unreal Tournament 99 with three modules: the Demo Director (the user's demos -> cinematic,
 music-synced frag movies), the Blender studio (scenes rendered from UT's own assets) and map generation (maps from
-code, `docs/MAPGEN.md`). Each module is a skill: the Demo Director workflow is `/frag-movie`
+code, `docs/MAPGEN.md`). A newcomer's first run is `/start` (`.claude/skills/start/`, runs `tools/start.py`: setup
+check, first floor plan, module choice). Each module is a skill: the Demo Director workflow is `/frag-movie`
 (`.claude/skills/frag-movie/SKILL.md`), the Blender studio is `/blender-studio` (`.claude/skills/blender-studio/`)
 map generation is `/mapgen` (`.claude/skills/mapgen/`) and UT99 mods (UnrealScript mutators and game types: scaffold,
 `tools/Build-UTPackage.ps1`, menu test, release zip) are `/ut-mod` (`.claude/skills/ut-mod/`). Reading existing maps (top-down floor plans per level

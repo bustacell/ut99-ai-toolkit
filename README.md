@@ -1,5 +1,8 @@
 # UT99 AI Toolkit
 
+> **New here? Read [START-HERE.md](START-HERE.md)**: from zero to your first result in about 15 minutes, no coding
+> needed.
+>
 > **Download:** the [latest release](../../releases/latest) has the whole toolkit as one ZIP (a new one is published
 > with every update), or clone the repository.
 >
@@ -125,6 +128,10 @@ in a hidden pwsh keeps Windows awake overnight. For your own fun stats page:
 `python fun_stats.py ..\output\career-stats.json` then `python fun_stats_html.py ..\output\career-stats.json ..\output\career-stats.html`.
 
 ## With Claude Code
+
+**New to coding agents?** Follow [START-HERE.md](START-HERE.md) and type `/start`: the agent checks your setup,
+draws a first floor plan with you and helps you pick a module. `python tools/start.py` runs the same check without
+an agent.
 
 ```
 cd X:\UTDD\UTDemoDirector

@@ -16,6 +16,8 @@ The most important rules, in short (CLAUDE.md has the full list and the reasons)
 - Nothing is published or uploaded unless the user asks.
 
 Workflows (skills):
+- **Getting started (first run, setup check, first result, which module):** `.agents/skills/start/SKILL.md` points
+  to `.claude/skills/start/SKILL.md`; it runs `python tools/start.py`.
 - **Frag movie from demos:** `.agents/skills/frag-movie/SKILL.md` (Codex) points to the shared workflow in
   `.claude/skills/frag-movie/SKILL.md`, so both agents follow the same steps.
 - **Blender studio (scenes, shorts and map showcases from UT's own assets):** `.agents/skills/blender-studio/SKILL.md`
