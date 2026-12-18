@@ -25,7 +25,8 @@ Check every shot for clearance (cam_check.py) AND for smoothness: a gaze that tu
 
 Usage:
   python cam_path.py spec.json out_dir [--geo geo.json]
-Writes per shot <name>.frames.json (cam_check input) and <name>.ddpath.txt (console commands: "ddpath clear",
+Writes per shot <name>.frames.json (cam_check input), <name>.shot.json (the shared shot format, tools\shotfile.py)
+and <name>.ddpath.txt (console commands: "ddpath clear",
 "ddpath add ..."; run them, then "ddcam mode=path kdt=<kdt> dt0=<demo s>"). With --geo every frame is checked.
 """
 import argparse
@@ -244,6 +245,10 @@ def main():
     for shot in spec['shots']:
         frames = build(shot, fps)
         json.dump(dict(fps=fps, frames=frames), open(os.path.join(a.out, shot['name'] + '.frames.json'), 'w'))
+        sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        import shotfile
+        shotfile.save(shotfile.new(frames, fps, game='ut99', map=spec.get('map'), name=shot['name'], source='cam_path.py'),
+                      os.path.join(a.out, shot['name'] + '.shot.json'))
         lines = ddpath(frames, fps, kdt)
         open(os.path.join(a.out, shot['name'] + '.ddpath.txt'), 'w').write('\n'.join(lines) + '\n')
         msg = f"{shot['name']:24s} {shot['dur']:5.1f} s  frames {len(frames)}  keys {len(lines) - 1}"

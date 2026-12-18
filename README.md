@@ -367,6 +367,25 @@ python mini_takefilm.py draft; python mini_takefilm.py master; python mini_thumb
 The camera rule that keeps every frame clean (and why fly-throughs inside the maps were rejected), the dollhouse view,
 type, music and throughput: [docs/MINIATURES.md](docs/MINIATURES.md).
 
+## Characters and maps to Blender (glTF)
+
+`tools\unrealizer.py` exports characters (with skeleton and every animation) and whole maps of your own UT99 install
+to glTF, which Blender and most 3D programs open. It runs [Unrealizer](https://github.com/urpackage-org/Unrealizer), a
+separate GPL-3.0 program by other authors that is not part of this toolkit: download its Windows `.zip` from its
+releases page, unpack it anywhere and set `"unrealizer"` in `config.json` to the path of `unrealizer.exe`.
+
+```
+python tools\unrealizer.py check
+python tools\unrealizer.py list characters
+python tools\unrealizer.py character Soldier --preview
+python tools\unrealizer.py map CTF-Face --preview
+```
+
+Files go to `output\unrealizer\`; `--preview` also renders a still with Blender (`"blender"` in `config.json`). The
+exports are made from the game's own assets: keep them for your own projects, never commit or publish them.
+
+The Blender pipeline above reads UT99 meshes itself; Unrealizer adds a standard glTF that any 3D program opens.
+
 ## Map generation (maps from code)
 
 Design a UT99 map as a Python program that writes the brushes, lights, actors and paths as `.t3d` text, compile it

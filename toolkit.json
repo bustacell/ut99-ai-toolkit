@@ -1,0 +1,9 @@
+{
+  "game": "ut99",
+  "name": "UT99",
+  "rootKey": "utRoot",
+  "guardAllow": [
+    "ut/*.u",
+    "ut/*/Sounds/*.wav"
+  ]
+}

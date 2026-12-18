@@ -1,10 +1,16 @@
 {
   "player": "YourNick",
   "utRoot": "..\\UT99",
-  "demoDirs": ["..\\UT99\\Demos"],
+  "demoDirs": [
+    "..\\UT99\\Demos"
+  ],
   "obsDir": "..\\OBS\\bin\\64bit",
   "obsPortable": true,
-  "binDirs": ["..\\ffmpeg\\bin", "..\\python"],
+  "binDirs": [
+    "..\\ffmpeg\\bin",
+    "..\\python"
+  ],
   "blender": "..\\blender\\blender.exe",
-  "assetsDir": "assets\\ut"
+  "assetsDir": "assets\\ut",
+  "unrealizer": "C:\\Tools\\unrealizer\\unrealizer.exe"
 }

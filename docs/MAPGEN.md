@@ -35,6 +35,9 @@ python tools\mapgen\temple.py "$w\temple.t3d"                                   
 - `Shoot-Map.ps1`: records a short spectator demo on the map once per build, then plays it back and places DDCam
   (`mode=static p= at= fov=`) per shot of the JSON list. Exact, repeatable framing; the same demo can drive DDCam
   fly moves for a flythrough film.
+- `campaths.py`: reads the camera paths a map already carries (InterpolationPoints: CityIntro's intro flyby, the
+  credits, the ladder finales, custom intros) and turns them into flythrough capture plans, flown exactly as the
+  engine flies them ("Camera paths stored in a map" below).
 
 ## Map check
 
@@ -542,6 +545,53 @@ smooth. **`--style cover`** flies every route once, low (a full survey; it doubl
   more than one output frame off fails the run. Hardcore maps run at 1.1: that speed is kept.
 - **Frames:** `Render-Flythrough.ps1` closes the game only when every frame is complete (`tools\FrameGate.psm1`);
   the video is verified before it replaces anything; `-KeepFrames` / `-Reuse` skip the game for unchanged inputs.
+
+### Camera paths stored in a map
+
+Some maps carry their own cutscene paths: InterpolationPoint actors sharing a Tag, numbered by Position, flown by
+a SpecialEvent in state PlayerPath. In stock UT that is CityIntro (the game's intro flyby), UTCredits and the
+EOL_* ladder finales; custom maps use them for intros too. `campaths.py` reads them and replays them the way the
+engine flies them, so the in-game capture above can film a map's own intro with an HD pack, at any resolution:
+
+```
+python tools\mapgen\campaths.py CityIntro                              # list paths: points, length, shots, warnings
+python tools\mapgen\campaths.py CityIntro --out out\intro               # frames + one capture plan per shot
+.\tools\mapgen\Render-Flythrough.ps1 -Plan out\intro\Path_shot01 -Output out\intro\shot01.mp4 -Record -Grade @hd
+```
+
+Each stretch between two cuts is its own plan (`<tag>_shotNN`, same files as a flythrough plan): one smooth key
+curve cannot jump, so cut the shots together in the edit. A long shot gets wider key spacing to fit the capture's
+2048 keys.
+
+How the engine flies a path, measured in the game rather than guessed: a throwaway mutator logged the player's
+Target point, PhysAlpha, location, rotation and FOV every tick through a whole CityIntro run (~10,000 ticks), and
+the model was fitted until it matched every segment to 0.01 uu. Forum guides disagree with each other on this;
+measure, don't trust them.
+- **Curve:** not a Catmull-Rom (that goes through the points; off by ~110 uu), not a cubic B-spline (~46 uu). On
+  segment D the view is a weighted mean of D.Prev, D, D.Next, D.Next.Next with UE1's spline kernel
+  k(f) = f^4/16 - f^2/2 + 1 at f = alpha+1, alpha, alpha-1, alpha-2, normalised. It starts at
+  (9 Prev + 16 D + 9 Next) / 34, so the path never quite touches a point; two points on one spot pull it through.
+  Rotation follows the same curve on the raw, unwrapped rotator values (a yaw of -131072 is two full turns).
+- **Speed:** alpha grows by lerp(D.RateModifier, D.Next.RateModifier, alpha) per second: rate 0.2 is a 5 s segment
+  whatever its length. Segment start times matched to 0.01 s.
+- **Links depend on actor order.** BeginPlay runs in the level's actor list order (read from the map's Level
+  export: int32 count, int32 capacity, object references, LevelInfo first), and each point overwrites its
+  neighbours' links. So paths loop (the last point becomes Position 0's Prev; the first segment curves in from the
+  end of the path), and of two points on one Position the one LATER in actor order is flown. Export order gets both
+  wrong.
+- **bSkipNextPath** on a point skips its segment: arriving there, the view jumps to the start of the next segment
+  whose point is not flagged. Runs of flagged points give the intro its hard cuts. **bEndOfPath** ends the flight
+  on arrival; a path without it loops for ever.
+- **FOV** = base x lerp of the FovModifiers (CityIntro: base 83.6, 92 deg at 1.1). The intro's own player FOV is
+  78, and UT's player code snaps the view to it whenever the path's value is within 10 deg, so the intro shows 78
+  until the modifier rises; `--fov` sets the base. GameSpeedModifier is applied as game speed but not yet measured.
+- **Actors along the path still act in the real game:** CityIntro's triggers start the cars and doors, and a
+  Teleporter next to its point 59 reloads the map 85 s in. A capture flies a free camera, so it fires none of them
+  (doors are opened and frozen as in any flythrough).
+- **To check a path in the game:** a Mutator whose Tick logs the first PlayerPawn's Target, PhysAlpha, Location,
+  Rotation and FovAngle, built with `tools\Build-UTPackage.ps1 -Source <folder>`, run with
+  `UnrealTournament.exe "<Map>?Game=Botpack.UTIntro?Mutator=<Pkg>.<Class>" LOG=<name>.log -windowed`. Remove the
+  package from System afterwards.
 
 ## Open
 

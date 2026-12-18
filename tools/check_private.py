@@ -1,3 +1,4 @@
+# Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync.
 """Block commits that would publish personal data. Run by .githooks/pre-commit (enable once per clone with
 `git config core.hooksPath .githooks`), or by hand:
 

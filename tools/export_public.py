@@ -1,3 +1,4 @@
+# Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync.
 """Export the public edition of this (private) repository into a separate Git repository.
 
   python tools/export_public.py TARGET_DIR [--commit] [--message "..."]

@@ -7,6 +7,7 @@ r"""Plan an in-game flythrough of a map in one continuous take.
     geo.json          the map's geometry and actors (ut_map.py with the navigation actors)
     route.json        nodes, edges, the tour (node order) and its length
     flight.frames.json  every output frame (p, at, fov) at --fps, checked by cam_check.py
+    flight.shot.json  the same frames in the shared shot format (tools\shotfile.py: Blender, other tools)
     flight.keys.txt   the camera keys every --kdt seconds for the in-game capture (Render-Flythrough.ps1)
     route.png         top view: the route network and the tour, height in colour
 
@@ -993,6 +994,9 @@ def main():
     info['smooth'] = smoothness(flown, a.fps)
     dur = shot['dur']
     json.dump(dict(fps=a.fps, frames=flown), open(os.path.join(a.out, 'flight.frames.json'), 'w'))
+    import shotfile
+    shotfile.save(shotfile.new(flown, a.fps, game='ut99', map=os.path.splitext(os.path.basename(a.map))[0], name='flight',
+                               source='flythrough.py'), os.path.join(a.out, 'flight.shot.json'))
     with open(os.path.join(a.out, 'flight.keys.txt'), 'w') as f:
         f.write('\n'.join(l.replace('ddpath add ', '') for l in lines) + '\n')
     route = dict(map=a.map, kdt=a.kdt, fps=a.fps, nodes=len(pl.nav), used=len(main_), left_out=[pl.nav[i]['class'] for i in left_out],
