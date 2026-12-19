@@ -19,19 +19,10 @@ then to frag movies, maps, Blender scenes or mods. You type what you want in pla
 Download the ZIP from the [latest release](../../releases/latest) and unzip it to a short path without spaces, for
 example `C:\UTToolkit`.
 
-## 2. Install Python
+## 2. Install Claude Code
 
-Open **PowerShell** (press Start, type `powershell`, press Enter) and run:
-
-```powershell
-winget install Python.Python.3.12
-```
-
-Close PowerShell and open it again afterwards, so Windows finds the new Python.
-
-## 3. Install Claude Code
-
-Get the Claude desktop app and use its **Code** tab, or install the command-line version in PowerShell:
+Get the Claude desktop app and use its **Code** tab, or install the command-line version: open **PowerShell**
+(press Start, type `powershell`, press Enter) and run:
 
 ```powershell
 irm https://claude.ai/install.ps1 | iex
@@ -39,7 +30,7 @@ irm https://claude.ai/install.ps1 | iex
 
 Sign in when it asks. The [Claude Code page](https://claude.com/claude-code) has the details.
 
-## 4. Open the toolkit and type /start
+## 3. Open the toolkit and type /start
 
 In the desktop app, pick the toolkit folder as the project. On the command line:
 
@@ -54,11 +45,11 @@ Then type:
 /start
 ```
 
-The agent checks Python and the packages, finds your UT folder (or asks you for it) and draws a floor plan of
+The agent checks your PC, installs Python and its packages if they are missing, finds your UT folder (or asks you for it) and draws a floor plan of
 CTF-Face with its items, flags and bot paths. Then it asks what you want to make. It asks before it installs or
 downloads anything. In Codex, type `$start` instead.
 
-## 5. Pick what to make
+## 4. Pick what to make
 
 Some prompts to copy:
 
@@ -74,14 +65,15 @@ first `/frag-movie` run. While it records, UT plays on screen: do not use the PC
 
 ## Without an agent
 
-Every step also runs by hand. `python tools/start.py` checks your setup and prints the next commands. The
+Every step also runs by hand. Install Python first (`winget install Python.Python.3.12` in PowerShell, then open a new
+PowerShell window). `python tools/start.py` checks your setup and prints the next commands. The
 [README](README.md) lists them all.
 
 ## When something goes wrong
 
 | Problem | Fix |
 | --- | --- |
-| `python` opens the Microsoft Store or is "not recognized" | Install Python (step 2), then close and reopen PowerShell. |
+| `python` opens the Microsoft Store or is "not recognized" | Type `/start`: the agent installs Python for you. Just installed? Close and reopen the agent or PowerShell once. |
 | "does not look like a UT99 folder" | Give the folder that contains `System`, `Maps` and `Textures`, not `System` itself. |
 | A demo fails with "missing packages" | It was recorded on a server with custom maps or mods you do not have. The agent lists them. |
 | The game looks different after the toolkit ran | Setup backs up your settings to `backups\`. Ask the agent to restore them. |

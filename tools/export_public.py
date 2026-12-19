@@ -94,7 +94,8 @@ def change_titles(prev):
         else:
             title = subject
         title = re.sub(r"\s*\(#\d+\)$", "", title)                     # private PR numbers mean nothing publicly
-        if title and title not in out and not title.startswith("Export "):
+        # skip only the public exports' own "Export <hash>" commits, not a PR whose title starts with "Export"
+        if title and title not in out and not re.fullmatch(r"Export [0-9a-f]{7,40}", title):
             out.append(title)
     return out
 
