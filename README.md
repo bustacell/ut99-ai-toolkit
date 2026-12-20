@@ -29,6 +29,7 @@ also works with **Codex** (`AGENTS.md`, same workflow), and every step also runs
 | **Blender studio** | Extracts maps, character meshes, animations, skins, voices and music from your install and renders scripted scenes: skits, animated shorts, trailers, hologram and miniature map showcases, thumbnails and 9:16 Shorts. | [Blender pipeline](#blender-pipeline-scripted-scenes-from-ut-assets), [docs/BLENDER.md](docs/BLENDER.md), `/blender-studio` |
 | **Map generation** | Designs UT99 maps in Python, builds them without the UnrealEd GUI and checks them with scripted screenshots and bot playtests. | [Map generation](#map-generation-maps-from-code), [docs/MAPGEN.md](docs/MAPGEN.md), `/mapgen` |
 | **Map atlas & doctor** | Reads existing maps: top-down floor plans per level (PNG + SVG + JSON) with items, spawns, flags, teleporters, jump pads, lifts and the bots' paths, for one map or all of them; and finds why a map shows black textures (missing packages, missing textures, conflicting package versions). | [Map atlas](#map-atlas-and-map-doctor), [docs/MAPATLAS.md](docs/MAPATLAS.md) |
+| **Bot film** | Films a bot match on any map, without a demo and without OBS: a director cuts between first person, chase, gliding and fixed cameras, and a picker makes a highlight reel of the best fights. | [Bot film](#bot-film-no-demo-needed), `/bot-film` |
 | **UTSoccer** | An 11 v 11 bot football game type with a TV-style broadcast (line-ups, scorebug, goal replays, set pieces, penalty shootout) and Shock Rifle chaos, plus a stadium built from DM-Deck16][. | [docs/SOCCER.md](docs/SOCCER.md) |
 
 Each module documents the traps that were already solved (`docs/`), so an agent doesn't have to find them again.
@@ -48,7 +49,7 @@ No game content is included: the tools read it from your own UT install at run t
 
 **Get it:** download the ZIP of the latest release (unzip anywhere), or clone the repository if you want updates
 and to contribute. With Claude Code, open the folder and ask, e.g. `/frag-movie` or "render a Blender skit on
-DM-Deck16][". Each module is a skill: `/frag-movie`, `/blender-studio` and `/mapgen`; `/map-atlas` reads maps that exist.
+DM-Deck16][". Each module is a skill: `/frag-movie`, `/blender-studio` and `/mapgen`; `/map-atlas` reads maps that exist and `/bot-film` films bots on them.
 
 ## Demo Director: frag movies from your demos
 
@@ -154,13 +155,15 @@ The other modules are skills too:
   your demo scans, and packaged for release.
 - `/map-atlas` ([.claude/skills/map-atlas/SKILL.md](.claude/skills/map-atlas/SKILL.md)): floor plans of existing maps
   with items, spawns and bot paths, and why a map shows black textures.
+- `/bot-film` ([.claude/skills/bot-film/SKILL.md](.claude/skills/bot-film/SKILL.md)): a filmed bot match on any map and a
+  highlight reel of it.
 - `/ut-mod` ([.claude/skills/ut-mod/SKILL.md](.claude/skills/ut-mod/SKILL.md)): "build me a mod": an UnrealScript
   mutator or game type scaffolded, compiled with `ucc` (`tools/Build-UTPackage.ps1`), tested from UT's own menus and
   log, and packed as a release zip with a dependency check and a private-data scan (`tools/Pack-UTRelease.ps1`).
 
 **With Codex** (OpenAI): open the folder as a Codex project and ask for a frag movie, a Blender scene or a map.
 Codex reads [AGENTS.md](AGENTS.md) and the skills in `.agents/skills/` (`frag-movie`, `blender-studio`, `mapgen`,
-`map-atlas`, `ut-mod`), which point to the same rules (`CLAUDE.md`) and the same workflows as Claude Code, so both stay in sync.
+`map-atlas`, `bot-film`, `ut-mod`), which point to the same rules (`CLAUDE.md`) and the same workflows as Claude Code, so both stay in sync.
 
 ## Manual use
 
@@ -415,6 +418,19 @@ python tools\mapatlas\map_doctor.py CTF-SomeMap        # missing packages, missi
 Both only read map files. With Claude Code, just ask ("make floor plans of my DM maps", "why is this map black?").
 If a tool can't do what you need yet, ask your agent to build on it: the JSON has everything the sheets show.
 Details and traps: [docs/MAPATLAS.md](docs/MAPATLAS.md).
+
+## Bot film (no demo needed)
+
+Gameplay footage of any map: bots play, a director picks who to follow and from where, and ffmpeg records the window.
+```powershell
+.\tools\Build-DDFilm.ps1                                                    # once, UT closed: adds DDFilm.u to System
+.\tools\mapgen\Film-Map.ps1 -Map DM-Morpheus -Seconds 200 -Skill 7          # one take (UT owns the screen, quits itself)
+.\tools\mapgen\Film-Map.ps1 -Map CTF-Face -Bots 10 -Mutators Botpack.InstaGibDM
+python tools\mapgen\film_pick.py reel.mp4 take1.mp4 take2.mp4 --seconds 60  # the best moments as one reel
+```
+Needs FFmpeg 8 or newer and `pip install opencv-python numpy`; `-Sound` (game sound) also needs `pip install soundcard`.
+Your own `UnrealTournament.ini` and `User.ini` are not changed. Shot types and traps:
+[.claude/skills/bot-film/SKILL.md](.claude/skills/bot-film/SKILL.md).
 
 ## Checks before a long job, and tests
 

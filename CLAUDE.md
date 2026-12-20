@@ -7,7 +7,7 @@ check, first floor plan, module choice). Each module is a skill: the Demo Direct
 (`.claude/skills/frag-movie/SKILL.md`), the Blender studio is `/blender-studio` (`.claude/skills/blender-studio/`)
 map generation is `/mapgen` (`.claude/skills/mapgen/`) and UT99 mods (UnrealScript mutators and game types: scaffold,
 `tools/Build-UTPackage.ps1`, menu test, release zip) are `/ut-mod` (`.claude/skills/ut-mod/`). Reading existing maps (top-down floor plans per level
-with items, spawns and bot paths; why a map shows black textures) is `/map-atlas` (`.claude/skills/map-atlas/`, built on `docs/MAPATLAS.md`; tools in `tools/mapatlas/`). `docs/HANDOVER.md` has the architecture and ~30 traps already solved; check it
+with items, spawns and bot paths; why a map shows black textures) is `/map-atlas` (`.claude/skills/map-atlas/`, built on `docs/MAPATLAS.md`; tools in `tools/mapatlas/`). Filming a bot match on any map, without a demo or OBS, is `/bot-film` (`.claude/skills/bot-film/`; game package `ut/DDFilm`, recorder `tools/mapgen/Film-Map.ps1`, picker `film_pick.py`). `docs/HANDOVER.md` has the architecture and ~30 traps already solved; check it
 before debugging. Settings (nickname, UT folder, demo folders, OBS, portable tool folders) are in `config.json`,
 which `setup/Setup.ps1` creates. Scripted scenes rendered in Blender from UT's own assets (skits, taunt movies,
 demo moments with free cameras) are in `tools/blender/`; read `docs/BLENDER.md` first. Headless Linux notes,

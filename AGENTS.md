@@ -28,6 +28,8 @@ Workflows (skills):
   `.agents/skills/ut-mod/SKILL.md` points to `.claude/skills/ut-mod/SKILL.md`.
 - **Reading existing maps (floor plans per level, items, bot paths; missing or conflicting packages):**
   `.agents/skills/map-atlas/SKILL.md` points to `.claude/skills/map-atlas/SKILL.md` (built on `docs/MAPATLAS.md`).
+- **Bot film (a bot match on any map, filmed and cut to a reel; no demo, no OBS):** `.agents/skills/bot-film/SKILL.md`
+  points to `.claude/skills/bot-film/SKILL.md`.
 - Everything else (the other film formats) is in the README sections and `docs/`; start with `docs/HANDOVER.md` for
   the game side.
 

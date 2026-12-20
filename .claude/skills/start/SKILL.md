@@ -46,6 +46,7 @@ flags, the bots' paths). Offer a map they name themselves next.
 Ask what they want to do, in plain words, with one line per choice:
 
 - **Frag movie** from their demos (`/frag-movie`). Needs demos, OBS, FFmpeg and PowerShell 7, and the setup script.
+- **A film of bots fighting** on any map, no demos needed (`/bot-film`). Needs FFmpeg 8 or newer and PowerShell 7.
 - **A new map** from a description (`/mapgen`).
 - **A scene or short film** rendered in Blender from the game's models (`/blender-studio`). Needs Blender.
 - **A small mod**, a mutator or game type (`/ut-mod`).
@@ -63,6 +64,7 @@ module's skill, which installs what it needs and asks before every download. For
 Offer three or four prompts they can type next, adapted to their choice:
 
 - "/frag-movie Make a two-minute highlight movie from my best demos, with the game's own music."
+- "/bot-film Film bots fighting on DM-Morpheus and cut a one-minute reel."
 - "/mapgen Build a small CTF map with a sniper tower in the middle and two lifts to the flag rooms."
 - "/blender-studio Render a slow turntable of the Deck16 map as a museum model."
 - "/ut-mod Make a mutator that gives everyone low gravity and a shock rifle."

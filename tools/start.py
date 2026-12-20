@@ -24,7 +24,7 @@ HINTS = ('unreal', 'ut99', 'ut-99', 'goty')
 # import name -> (pip name, what needs it)
 PACKAGES = {'numpy': ('numpy', 'everything'), 'PIL': ('Pillow', 'everything'), 'shapely': ('shapely', 'the map atlas')}
 # program -> what needs it
-PROGRAMS = {'pwsh': 'frag movies and map builds (PowerShell 7)', 'ffmpeg': 'frag movies'}
+PROGRAMS = {'pwsh': 'frag movies and map builds (PowerShell 7)', 'ffmpeg': 'frag movies and bot films'}
 
 
 def is_game(path):
@@ -151,7 +151,7 @@ def main(argv=None):
         line('not yet', 'nickname: only needed to find your own moments in demos (--player)')
     if game:
         n = count_demos(cfg, game)
-        line('ok' if n else 'none', f'{n} demos (.dem) found' if n else 'no demos found: frag movies need recorded demos')
+        line('ok' if n else 'none', f'{n} demos (.dem) found' if n else 'no demos found: frag movies need recorded demos, /bot-film does not')
     obs = config_path(cfg, 'obsDir')
     line('ok' if obs and os.path.isdir(obs) else 'later',
          'frag-movie setup done (OBS profile, helper package)' if obs and os.path.isdir(obs)
@@ -162,7 +162,7 @@ def main(argv=None):
         print('  fix the lines above, then run this check again')
     else:
         print('  python tools/mapatlas/map_atlas.py CTF-Face --paths   floor plan of a stock map (only reads your install)')
-        print('  in Claude Code: /frag-movie   /mapgen   /map-atlas   /blender-studio   /ut-mod')
+        print('  in Claude Code: /frag-movie   /mapgen   /map-atlas   /bot-film   /blender-studio   /ut-mod')
     print('  START-HERE.md has prompts to try')
     return 0
 
