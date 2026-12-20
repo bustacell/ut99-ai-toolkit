@@ -27,7 +27,7 @@ Workflows (skills):
 - **UT99 mods (mutators, game types: scaffold, build with ucc, test from the menu, release zip):**
   `.agents/skills/ut-mod/SKILL.md` points to `.claude/skills/ut-mod/SKILL.md`.
 - **Reading existing maps (floor plans per level, items, bot paths; missing or conflicting packages):**
-  `docs/MAPATLAS.md`, tools in `tools/mapatlas/`.
+  `.agents/skills/map-atlas/SKILL.md` points to `.claude/skills/map-atlas/SKILL.md` (built on `docs/MAPATLAS.md`).
 - Everything else (the other film formats) is in the README sections and `docs/`; start with `docs/HANDOVER.md` for
   the game side.
 

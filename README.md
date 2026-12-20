@@ -48,7 +48,7 @@ No game content is included: the tools read it from your own UT install at run t
 
 **Get it:** download the ZIP of the latest release (unzip anywhere), or clone the repository if you want updates
 and to contribute. With Claude Code, open the folder and ask, e.g. `/frag-movie` or "render a Blender skit on
-DM-Deck16][". Each module is a skill: `/frag-movie`, `/blender-studio` and `/mapgen`.
+DM-Deck16][". Each module is a skill: `/frag-movie`, `/blender-studio` and `/mapgen`; `/map-atlas` reads maps that exist.
 
 ## Demo Director: frag movies from your demos
 
@@ -152,13 +152,15 @@ The other modules are skills too:
 - `/mapgen` ([.claude/skills/mapgen/SKILL.md](.claude/skills/mapgen/SKILL.md)): a map written as code, built with
   `ucc`, checked with screenshots, bot playtests, frame-rate checks and wall-safe flythroughs, tuned with numbers from
   your demo scans, and packaged for release.
+- `/map-atlas` ([.claude/skills/map-atlas/SKILL.md](.claude/skills/map-atlas/SKILL.md)): floor plans of existing maps
+  with items, spawns and bot paths, and why a map shows black textures.
 - `/ut-mod` ([.claude/skills/ut-mod/SKILL.md](.claude/skills/ut-mod/SKILL.md)): "build me a mod": an UnrealScript
   mutator or game type scaffolded, compiled with `ucc` (`tools/Build-UTPackage.ps1`), tested from UT's own menus and
   log, and packed as a release zip with a dependency check and a private-data scan (`tools/Pack-UTRelease.ps1`).
 
 **With Codex** (OpenAI): open the folder as a Codex project and ask for a frag movie, a Blender scene or a map.
-Codex reads [AGENTS.md](AGENTS.md) and the skills in `.agents/skills/` (`frag-movie`, `blender-studio`, `mapgen`, `ut-mod`),
-which point to the same rules (`CLAUDE.md`) and the same workflows as Claude Code, so both stay in sync.
+Codex reads [AGENTS.md](AGENTS.md) and the skills in `.agents/skills/` (`frag-movie`, `blender-studio`, `mapgen`,
+`map-atlas`, `ut-mod`), which point to the same rules (`CLAUDE.md`) and the same workflows as Claude Code, so both stay in sync.
 
 ## Manual use
 

@@ -162,7 +162,7 @@ def main(argv=None):
         print('  fix the lines above, then run this check again')
     else:
         print('  python tools/mapatlas/map_atlas.py CTF-Face --paths   floor plan of a stock map (only reads your install)')
-        print('  in Claude Code: /frag-movie   /mapgen   /blender-studio   /ut-mod')
+        print('  in Claude Code: /frag-movie   /mapgen   /map-atlas   /blender-studio   /ut-mod')
     print('  START-HERE.md has prompts to try')
     return 0
 

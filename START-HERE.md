@@ -57,7 +57,7 @@ Some prompts to copy:
 - `/mapgen Build a small CTF map with a sniper tower in the middle and two lifts to the flag rooms.`
 - `/blender-studio Render a slow turntable of the Deck16 map as a museum model.`
 - `/ut-mod Make a mutator that gives everyone low gravity and a shock rifle.`
-- `Draw floor plans of all my CTF maps and tell me which ones have the longest flag runs.`
+- `/map-atlas Draw floor plans of all my CTF maps and tell me which ones have the longest flag runs.`
 - `Something went wrong. Read the last error and fix it.`
 
 Frag movies need recorded demos (`.dem` files), OBS Studio and FFmpeg. The agent installs those with you on the
@@ -82,6 +82,6 @@ PowerShell window). `python tools/start.py` checks your setup and prints the nex
 ## Words you will see
 
 - **Agent**: an AI that can read files and run commands on your PC, with your permission.
-- **Skill**: a written recipe the agent follows, started with `/name` (`/start`, `/frag-movie`, `/mapgen`, ...).
+- **Skill**: a written recipe the agent follows, started with `/name` (`/start`, `/frag-movie`, `/mapgen`, `/map-atlas`, ...).
 - **Demo**: a recording of a match (`.dem`) that UT can play back. The frag movies are filmed from them.
 - **config.json**: your local settings (UT folder, nickname, demo folders). It stays on your PC.

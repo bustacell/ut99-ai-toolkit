@@ -49,7 +49,7 @@ Ask what they want to do, in plain words, with one line per choice:
 - **A new map** from a description (`/mapgen`).
 - **A scene or short film** rendered in Blender from the game's models (`/blender-studio`). Needs Blender.
 - **A small mod**, a mutator or game type (`/ut-mod`).
-- **More floor plans** or why a map shows black textures (`docs/MAPATLAS.md`).
+- **More floor plans** or why a map shows black textures (`/map-atlas`).
 
 ## 5. Before anything changes the game
 
