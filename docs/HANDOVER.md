@@ -259,6 +259,22 @@ output, AMF "HQ" (~78 Mbit/s), path `C:/Games/UTVideo/recordings` (forward slash
     `ddflagfix 0` turns it off) hides a flag based on a pawn that no player holds (after 0.15 s, the reference can
     resolve a tick late) and shows it again when the data agrees; `FLAGFIX` lines log each hide/show. Checked
     against a match's own flag messages: every hide follows a drop or capture, every show a grab.
+    **Two flags of one team for a moment** (one at the base, one in a hand or on the floor) had three more causes: the
+    base draws its own flag while the flag is home and hears up to 0.2 s late that it was taken; the engine draws a flag
+    on every pawn whose `HasFlag` is set, and that can be stale; and the fix itself unhid held flags at their old spot.
+    The fix now works right before each picture. `DDWatcher.BaseFix` decides whether the base draws its flag (only
+    `DrawType` changes, never `bHidden`). `DDWatcher.HoldFix` takes `HasFlag` away from players without a right to the
+    flag (it is seen at home or on the ground, or another player got it later) and `AfterFrame` gives it back as soon as
+    the picture is drawn: the engine ignores the flag's own `DrawType` when it draws it on a player, and a `HasFlag` that
+    stays changed sends later grabs to the wrong player. `ddflaglog 1` logs `FLAGCOUNT|team=|n=|on=`
+    (who carries it), taken right after the picture is drawn: look at the picture wherever n is 2 or more.
+    **Where the stale `HasFlag` comes from:** the demo player itself. `DemoPlaybackSpec` notes who carried a flag in the
+    last frame (`BuildFlagArray`, PostRender) and writes it back before the next one (`RestoreFlagArray`, PreRender,
+    AFTER the HUD's PreRender). If a drop and the next pickup fall into one long tick (fast-forward, or a busy computer:
+    the same clip was right in one run and wrong in the next) the old carrier gets the flag back for good. So a change
+    of `HasFlag` in the HUD's PreRender does nothing by itself; `DDWatcher.Dropped` (every tick, also while seeking) and
+    `HoldFix` clear the demo player's entry with its own `FlagDrop(PRI)`. `FLAGDROP` lines log every drop. To test a
+    change here, load all processor cores while the demo seeks: without load the fault hardly ever shows.
 53. **Demos that need packages you don't have** (custom maps, mods, BunnyTrack, other anti-cheat versions): UT logs
     `Cannot play demo due to missing packages: A, B` and stops. `Start-UTDemo` now fails at once with
     `MISSING PACKAGES: ...` (it used to wait into the 90 s timeout) and writes `runtime\missing_packages.json` with each
@@ -301,6 +317,15 @@ output, AMF "HQ" (~78 Mbit/s), path `C:/Games/UTVideo/recordings` (forward slash
 60. **Clean camera before capture.** Check every planned camera with `tools\mind\mind_clean.py` (see
     `docs/INSIDE-THE-MIND.md`, Footage checks) before a capture run: clipping, blocked views and a subject that leaves
     the frame at the key moment were each found only in a finished cut before.
+61. **First-person slow motion moves in steps.** A demo stores the recorder's place and aim about 78 times a second, so at
+    slomo 0.25 the view changes only 20 times a second (jumps of 40-60 pixels), whatever the recording rate. Balls and
+    players still move in every picture, which is why it reads as stutter and not as slow motion.
+    `python tools\steady_slowmo.py CLIP.mp4 OUT.mp4 --from S --to S --dot 960,540,8` evens the view out (typical: 18 pixels
+    of unevenness down to 2). Follow and path cameras (`ddcam`) are already smooth and need nothing.
+62. **One odd picture in an image sequence restarts the whole scene.** ffmpeg rebuilds its filter chain when a picture of
+    a sequence has another size (one frame rendered again at 4K among 1440p frames): titles vanish, the picture stands
+    still to the end of the piece, exit code 0, no message. After repairing single frames compare sizes over the whole
+    folder, and always run the freeze check over the finished film.
 - `tools/plan_chain.py` is the "Chain Reaction" planner: a shock-combo best-of in three acts, each act's first
   detonation on a music drop, crane shots absorbing the slack. `tools/check_plan_deaths.py <plan>` lists the player's
   own deaths inside a plan's shots, which should not be shown unasked.
@@ -336,6 +361,14 @@ crosshair must stay** (their crosshair setting is a small dot); no gore or blood
 - HUD modes: `ddhudmode 0|1|2` = original / cinematic / blank. `ddhud 0|1` maps to 2|0.
 - Gore: `ddnogore 1` hides `UTCreatureChunks` (all gibs), `Carcass` and every class with "Blood" in its name.
   Gibs are replicated from the server, so client gore settings don't help. Also `Decals=False` in UnrealTournament.ini.
+  The demo driver spawns gibs and blood **after** the actors' Tick, so they used to flash for one or two pictures. They are
+  now hidden in `HUD.PreRender` (`DDWatcher.BeforeFrame`), the last script call before a picture is drawn.
+  `Console.PreRender` is never called in demo playback.
+- Empty map: `ddempty 1` hides players, shots, effects and bodies, `ddempty flags` the flags as well, `ddempty 0` shows them
+  again; `ddempty ids=3,7 dur=0.8` fades single players out. Record the same `ddcam` path with and without it (`rt=0` and
+  `dt0=` so that both passes run on the demo clock) and you can blend between the match and the deserted map.
+  `Shoot-MindSequence.ps1 -Exec 'ddempty flags','ddnogore 1'` sends such commands with the camera setup.
+  `tools\mind\memory_sphere.py` does the blend by the real distance from a point in the map (a blast opens the past).
 - Rich scan logging `ddrich 1`: `POS` (4/s: id:loc:heightAboveFloor:vel per player; flags team:loc:holderId:bHome),
   `BALLEND` (shock ball: by, t0, start, end, shooter pos at launch s0 and at end s1), `COMBO` (UT_ComboRing location),
   `SHOT` (zp_ShockBeam/ShockBeam with Owner=pawn), `DEATH` (+loc, vel, h, flag carried), `FLAGBASE`, `PID` (id→team/name,

@@ -132,6 +132,12 @@ Before starting, tell the user: UT and OBS will flash and jump around, and the P
   contact sheet hides). For films from logged bot matches, pick moments with `tools\mind\mind_hits.py` and check
   every camera with `tools\mind\mind_clean.py` before capturing (`docs/INSIDE-THE-MIND.md`, Footage checks).
 
+- First-person slow motion looks stepped (the demo stores about 78 views a second): run the clip through
+  `python tools\steady_slowmo.py CLIP.mp4 OUT.mp4 --from S --to S --dot 960,540,8` before cutting (`docs/HANDOVER.md`, trap 61).
+- Two flags of one team in a picture: `ddflaglog 1` (`-Exec 'ddflaglog 1'`) logs `FLAGCOUNT` lines; look at every spot
+  with `n=2` and drop the take if both can be seen (`docs/HANDOVER.md`, trap 52).
+- An opening or ending with the deserted map: `ddempty flags` records the same camera path with nobody there, and
+  `tools\mind\memory_sphere.py` lets a blast open the match inside the empty map (usage at the top of the file).
 - `shots not usable: ...` / `not assembling` means some shots are missing or invalid; the movie is not built (a gap
   would put it out of sync with the music). `-Preview` builds `<movie>_PREVIEW.mp4` with slates in the gaps for a
   look; never deliver a preview.

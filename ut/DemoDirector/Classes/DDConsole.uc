@@ -571,6 +571,15 @@ exec function DDFlagFix(bool bOn)
 	DDLog("FLAGFIX", "on=" $ bOn);
 }
 
+// Log every flag actor whenever something about it changes (FLAGLOG lines): finds two flags of one team on screen.
+exec function DDFlagLog(bool bOn)
+{
+	EnsureWatcher();
+	if (Watcher != None)
+		Watcher.bFlagLog = bOn;
+	DDLog("FLAGLOG", "on=" $ bOn);
+}
+
 // Solid players (DDWatcher.SolidFix): "ddsolid 1" draws players that a server made translucent (BunnyTrack) normally.
 exec function DDSolid(bool bOn)
 {
@@ -578,6 +587,43 @@ exec function DDSolid(bool bOn)
 	if (Watcher != None)
 		Watcher.bSolid = bOn;
 	DDLog("SOLID", "on=" $ bOn);
+}
+
+// Empty map (DDWatcher.EmptyTick): "ddempty 1" hides players, shots, effects and bodies ("ddempty flags" the flags too),
+// "ddempty 0" shows them again. "ddempty ids=3,7 dur=0.8" fades single players out.
+exec function DDEmpty(string Args)
+{
+	local string L;
+	local float D;
+	local int i;
+	EnsureWatcher();
+	if (Watcher == None)
+		return;
+	i = InStr(Args, "ids=");
+	if (i >= 0)
+	{
+		L = Mid(Args, i + 4);
+		if (InStr(L, " ") >= 0)
+			L = Left(L, InStr(L, " "));
+		D = 0.8;
+		i = InStr(Args, "dur=");
+		if (i >= 0)
+			D = float(Mid(Args, i + 4));
+		while (L != "")
+		{
+			i = InStr(L, ",");
+			if (i < 0)
+				i = Len(L);
+			Watcher.PlayerGone(int(Left(L, i)), D);
+			L = Mid(L, i + 1);
+		}
+		return;
+	}
+	Watcher.bEmptyFlags = (Args ~= "flags");
+	Watcher.bEmpty = Watcher.bEmptyFlags || Args == "1";
+	if (!Watcher.bEmpty)
+		Watcher.EmptyOff();
+	DDLog("EMPTY", "on=" $ Watcher.bEmpty $ "|flags=" $ Watcher.bEmptyFlags);
 }
 
 // Log every Effects actor once (FX) and every shock beam when its data changes (BEAM); BEAMFIX lines show the fix.

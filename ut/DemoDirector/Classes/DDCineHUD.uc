@@ -7,8 +7,18 @@ class DDCineHUD extends ChallengeCTFHUD;
 
 var DDConsole Con;
 
+// last pass over the actors before the frame is drawn, see DDWatcher.BeforeFrame
+simulated event PreRender(canvas Canvas)
+{
+	if (Con != None && Con.Watcher != None)
+		Con.Watcher.BeforeFrame();
+	Super.PreRender(Canvas);
+}
+
 simulated function PostRender(canvas Canvas)
 {
+	if (Con != None && Con.Watcher != None)
+		Con.Watcher.EndFrame();
 	bHideStatus = true;
 	bHideAllWeapons = true;
 	bHideAmmo = true;

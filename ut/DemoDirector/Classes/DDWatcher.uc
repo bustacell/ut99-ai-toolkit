@@ -84,9 +84,36 @@ var bool bFlagFix;
 // solid players ("ddsolid 1"): some servers (BunnyTrack) draw every player translucent so racers do not hide each
 // other; in third-person shots the player then looks like a ghost. Forces the normal render style back each tick.
 var bool bSolid;
+
+// empty map ("ddempty 1"): hides everything players bring into the level (players, weapons, shots, effects, bodies, and
+// the flags with flags=1), so the same camera path can be recorded with and without them. "ddempty ids=3,7 dur=0.8" fades
+// single players out instead (they stay away until "ddempty 0").
+var bool bEmpty;
+var bool bEmptyFlags;
+var Actor EmptyA[512];
+var byte EmptyLight[512];
+var int EmptyN;
+var Pawn GoneP[32];
+var int GoneId[32];
+var float GoneT0[32];
+var float GoneDur[32];
+var int GoneN;
+var bool bFlagLog;
+var int FlagCount[2];
+var Actor FlagLogA[16];
+var string FlagLogS[16];
 var CTFFlag FlagHid[8];
 var float FlagBad[8];
 var CTFFlag FlagSeen[8];
+// who has which flag since when, and who is without it while a frame is drawn, see HoldFix()
+var PlayerReplicationInfo HoldP[64];
+var CTFFlag HoldF[64];
+var int HoldT[64];
+var CTFFlag HoldDoubt[64];
+var int HoldClock;
+var PlayerReplicationInfo OffP[32];
+var CTFFlag OffF[32];
+var int OffN, OffLast;
 
 // speed ramp: keyframes in demo time, exponential speed interpolation between them ("ddramp t:s,t:s,...")
 var float RampT[8];
@@ -495,7 +522,11 @@ function UpdateHud()
 	if (Con.HudMode == 2)
 	{
 		if (BlankHUD == None)
+		{
 			BlankHUD = Spawn(class'DDBlankHUD', P);
+			if (BlankHUD != None)
+				BlankHUD.Con = Con;
+		}
 		Want = BlankHUD;
 	}
 	else if (Con.HudMode == 1 || Con.HudMode == 3)
@@ -647,6 +678,134 @@ function SolidFix()
 		}
 }
 
+// "ddempty": is this something players bring into the level?
+function bool OfPlayers(Actor A)
+{
+	local Pawn P;
+	if (A.bStatic || A.IsA('Spectator') || A.IsA('DemoPlaybackSpec') || A.IsA('Decal'))
+		return false;
+	P = Pawn(A);
+	if (P != None)
+		return P.PlayerReplicationInfo != None;
+	if (A.IsA('CTFFlag'))
+		return bEmptyFlags;
+	return A.IsA('Projectile') || A.IsA('Effects') || A.IsA('Carcass') || A.IsA('Weapon') || A.IsA('Fragment');
+}
+
+function EmptyTick()
+{
+	local Actor A;
+	local int i;
+	foreach AllActors(class'Actor', A)
+	{
+		if (A.IsA('Decal'))
+		{
+			A.Destroy();        // blood and scorch marks: nobody was ever here
+			continue;
+		}
+		if ((A.bHidden && A.LightType == LT_None) || !OfPlayers(A))
+			continue;
+		for (i = 0; i < EmptyN; i++)
+			if (EmptyA[i] == A)
+				break;
+		if (i == EmptyN && EmptyN < 512 && (Pawn(A) != None || A.IsA('CTFFlag')))
+		{
+			// players and flags come back with "ddempty 0"; shots and effects are gone by then
+			EmptyA[EmptyN] = A;
+			EmptyLight[EmptyN] = A.LightType;
+			EmptyN++;
+		}
+		A.bHidden = true;
+		A.LightType = LT_None;
+	}
+}
+
+function EmptyOff()
+{
+	local int i;
+	for (i = 0; i < EmptyN; i++)
+	{
+		if (EmptyA[i] != None && !EmptyA[i].bDeleteMe)
+		{
+			EmptyA[i].bHidden = false;
+			SetLight(EmptyA[i], EmptyLight[i]);
+		}
+		EmptyA[i] = None;
+	}
+	EmptyN = 0;
+	for (i = 0; i < GoneN; i++)
+	{
+		if (GoneP[i] != None && !GoneP[i].bDeleteMe)
+		{
+			GoneP[i].bHidden = false;
+			GoneP[i].Style = STY_Normal;
+			GoneP[i].ScaleGlow = 1.0;
+		}
+		GoneP[i] = None;
+	}
+	GoneN = 0;
+}
+
+function SetLight(Actor A, byte B)
+{
+	if (B == 1) A.LightType = LT_Steady;
+	else if (B != 0) A.LightType = LT_Pulse;
+}
+
+// Player Id leaves the picture: fades out over Dur seconds of demo time and stays hidden.
+function PlayerGone(int Id, float Dur)
+{
+	local Pawn P;
+	foreach AllActors(class'Pawn', P)
+		if (P.PlayerReplicationInfo != None && P.PlayerReplicationInfo.PlayerID == Id && !P.IsA('Spectator') && GoneN < 32)
+		{
+			GoneP[GoneN] = P;
+			GoneId[GoneN] = Id;
+			GoneT0[GoneN] = DemoTime();
+			GoneDur[GoneN] = FMax(Dur, 0.01);
+			GoneN++;
+			Con.DDLog("GONE", "id=" $ Id $ "|name=" $ P.PlayerReplicationInfo.PlayerName);
+			return;
+		}
+}
+
+function GoneTick()
+{
+	local int i;
+	local float G;
+	local Actor A;
+	for (i = 0; i < GoneN; i++)
+	{
+		if (GoneP[i] == None || GoneP[i].bDeleteMe)
+			continue;
+		G = 1.0 - (DemoTime() - GoneT0[i]) / GoneDur[i];
+		if (G <= 0)
+		{
+			GoneP[i].bHidden = true;
+			GoneP[i].LightType = LT_None;
+		}
+		else
+		{
+			GoneP[i].Style = STY_Translucent;
+			GoneP[i].ScaleGlow = G;
+			if (GoneP[i].Weapon != None)
+			{
+				GoneP[i].Weapon.Style = STY_Translucent;
+				GoneP[i].Weapon.ScaleGlow = G;
+			}
+		}
+	}
+	// their shots and beams go with them
+	foreach AllActors(class'Actor', A)
+		if ((A.IsA('Projectile') || A.IsA('Effects')) && !A.bHidden)
+			for (i = 0; i < GoneN; i++)
+				if (GoneP[i] != None && (A.Owner == GoneP[i] || A.Instigator == GoneP[i]))
+				{
+					A.bHidden = true;
+					A.LightType = LT_None;
+				}
+}
+
 function FlagFix(float DeltaTime)
 {
 	local CTFFlag F;
@@ -668,7 +827,7 @@ function FlagFix(float DeltaTime)
 			if (FlagBad[i] >= 0.15 && FlagHid[i] == None)
 			{
 				FlagHid[i] = F;
-				F.bHidden = true;
+				F.DrawType = DT_None;   // not bHidden: a held or home flag is hidden by the server, showing it again put a second one on screen
 				Con.DDLog("FLAGFIX", "hide=" $ F.Name $ "|team=" $ F.Team $ "|on=" $ ActorName(Carrier) $ "|t=" $ DemoTime());
 			}
 		}
@@ -678,10 +837,271 @@ function FlagFix(float DeltaTime)
 			if (FlagHid[i] == F)
 			{
 				FlagHid[i] = None;
-				F.bHidden = false;
+				F.DrawType = DT_Mesh;
 				Con.DDLog("FLAGFIX", "show=" $ F.Name $ "|team=" $ F.Team $ "|t=" $ DemoTime());
 			}
 		}
+	}
+}
+
+// Called by PreRender of DDBlankHUD / DDCineHUD (HUD modes 1-3), right before a frame is drawn. The demo driver and the game spawn heads, chunks and
+// blood after this actor's tick: they were on screen for one or two frames before the next ActorPass removed them.
+function BeforeFrame()
+{
+	local Actor A;
+	local DemoPlaybackSpec S;
+	S = Spec();
+	if (S != None && S.bSeeking)
+		return;
+	if (bNoGore)
+		foreach AllActors(class'Actor', A)
+			if (A.DrawType != DT_None && IsGore(A))
+			{
+				A.bHidden = true;
+				A.DrawType = DT_None;
+			}
+	if (bFlagFix)
+	{
+		HoldFix();
+		BaseFix();
+	}
+}
+
+// The frame is done (EndFrame), the demo gets its data back.
+function AfterFrame()
+{
+	local int i;
+	for (i = 0; i < OffN; i++)
+	{
+		if (OffP[i] != None && !OffP[i].bDeleteMe && OffP[i].HasFlag == None)
+			OffP[i].HasFlag = OffF[i];
+		OffP[i] = None;
+		OffF[i] = None;
+	}
+	OffN = 0;
+}
+
+// Notes since when a player has the flag the demo says he has.
+function HoldTrack()
+{
+	local PlayerReplicationInfo P;
+	local int i, Free;
+	AfterFrame();
+	HoldClock++;
+	foreach AllActors(class'PlayerReplicationInfo', P)
+	{
+		Free = -1;
+		for (i = 0; i < 64; i++)
+		{
+			if (HoldP[i] == P)
+				break;
+			if (Free < 0 && (HoldP[i] == None || HoldP[i].bDeleteMe))
+				Free = i;
+		}
+		if (i == 64)
+		{
+			if (Free < 0)
+				continue;
+			i = Free;
+			HoldP[i] = P;
+			HoldF[i] = None;
+			HoldDoubt[i] = None;
+		}
+		if (HoldF[i] != CTFFlag(P.HasFlag))
+		{
+			if (P.HasFlag == None)
+				Dropped(i);
+			HoldF[i] = CTFFlag(P.HasFlag);
+			HoldT[i] = HoldClock;
+			if (HoldF[i] != None)
+			{
+				if (HoldF[i] == HoldDoubt[i])
+					HoldT[i] = 0;
+				HoldDoubt[i] = None;
+			}
+		}
+	}
+}
+
+// The demo has just taken this player's flag away. The demo player keeps a list of its own of who carried a flag in the
+// last frame (DemoPlaybackSpec.FI) and writes it back into HasFlag before every frame (RestoreFlagArray in PreRender,
+// after the HUD's). When a drop and the next pickup fall into one long tick (fast-forward, busy computer) the old
+// carrier gets the flag back and keeps it: two flags of one team, for minutes. So the drop counts when the flag is seen
+// elsewhere: on another player, at home or on the ground. Otherwise he keeps it, but anybody else goes first (HoldT 0).
+function Dropped(int i)
+{
+	local CTFFlag F;
+	local PlayerReplicationInfo P;
+	local DemoPlaybackSpec S;
+	local bool bElsewhere;
+	F = HoldF[i];
+	S = Spec();
+	if (S == None || F.bDeleteMe)
+		return;
+	bElsewhere = F.bHome || (!F.bHeld && !F.bHidden);
+	if (!bElsewhere)
+		foreach AllActors(class'PlayerReplicationInfo', P)
+			if (P != HoldP[i] && P.HasFlag == F)
+				bElsewhere = true;
+	if (bElsewhere)
+		S.FlagDrop(HoldP[i]);
+	else
+		HoldDoubt[i] = F;
+	Con.DDLog("FLAGDROP", "id=" $ HoldP[i].PlayerID $ "|flag=" $ F.Name $ "|elsewhere=" $ bElsewhere);
+}
+
+// Called by PostRender of DDBlankHUD / DDCineHUD, before they draw anything. HasFlag is now what was drawn in this frame.
+function EndFrame()
+{
+	local DemoPlaybackSpec S;
+	S = Spec();
+	if (bFlagLog && (S == None || !S.bSeeking))
+		FlagLog();
+	AfterFrame();
+}
+
+// "This player has the flag" (HasFlag) can be stale in a demo, and the engine draws the flag on every player who has it,
+// whatever the flag actor's own DrawType says. So a returned flag was at home and on a player's back, or two players
+// carried the same one. Players without a right to it lose it for the time a frame is drawn, in HasFlag and in the demo
+// player's list (AfterFrame gives it back, the demo's data must stay as it is): the flag is seen at home or on the
+// ground, or another player got it later.
+function HoldFix()
+{
+	local int i, j;
+	local CTFFlag F;
+	local FlagBase B;
+	local bool bOff, bAtHome;
+	local DemoPlaybackSpec S;
+	HoldTrack();
+	S = Spec();
+	for (i = 0; i < 64; i++)
+	{
+		F = HoldF[i];
+		if (HoldP[i] == None || HoldP[i].bDeleteMe || F == None || F.bDeleteMe)
+			continue;
+		bAtHome = false;
+		if (F.bHome)
+			foreach AllActors(class'FlagBase', B)
+				if (B.Team == F.Team && !B.bHidden)
+					bAtHome = true;
+		bOff = bAtHome || (!F.bHome && !F.bHeld && !F.bHidden);
+		for (j = 0; j < 64 && !bOff; j++)
+			if (j != i && HoldF[j] == F && HoldP[j] != None && !HoldP[j].bDeleteMe)
+				bOff = HoldT[j] > HoldT[i] || (HoldT[j] == HoldT[i] && F.Holder != None && F.Holder.PlayerReplicationInfo == HoldP[j]);
+		if (bOff && OffN < 32)
+		{
+			OffP[OffN] = HoldP[i];
+			OffF[OffN] = F;
+			OffN++;
+			HoldP[i].HasFlag = None;
+			if (S != None)
+				S.FlagDrop(HoldP[i]);
+		}
+	}
+}
+
+// A flag base draws a flag of its own while the real one is home. In a demo its "taken" update comes up to 0.2 s after
+// the flag's, so one team had two flags on screen: while the real flag is seen away from home the base draws none.
+// Only DrawType is changed, the demo's own data (bHidden) stays as it is. Players with a flag they do not have: HoldFix().
+// "ddflaglog 1" reports what is left (FLAGCOUNT n=2).
+function BaseFix()
+{
+	local FlagBase B;
+	local CTFFlag F;
+	local PlayerReplicationInfo P;
+	local bool bAway;
+	local int i;
+	foreach AllActors(class'CTFFlag', F)
+		foreach AllActors(class'FlagBase', B)
+		{
+			if (B.Team != F.Team)
+				continue;
+			i = FlagSlot(F);
+			if (i >= 0 && FlagHid[i] != F)
+			{
+				if (F.bHome && !B.bHidden)
+					F.DrawType = DT_None;
+				else
+					F.DrawType = DT_Mesh;
+			}
+			bAway = false;
+			if (!F.bHome && F.DrawType != DT_None)
+			{
+				bAway = !F.bHidden;
+				if (!bAway)
+					foreach AllActors(class'PlayerReplicationInfo', P)
+						if (P.HasFlag == F)
+							bAway = true;
+			}
+			if (bAway)
+				B.DrawType = DT_None;
+			else
+				B.DrawType = DT_Mesh;
+		}
+}
+
+function FlagLog()
+{
+	local Actor A;
+	local Pawn W;
+	local FlagBase B;
+	local CTFFlag F;
+	local PlayerReplicationInfo P;
+	local int i;
+	local string Sig, Held;
+	// flags drawn per team in this frame: on players, lying around, at the base ("more than one" is a fault)
+	if (OffN != OffLast)
+	{
+		Held = "";
+		for (i = 0; i < OffN; i++)
+			Held = Held $ OffP[i].PlayerID $ ",";
+		Con.DDLog("FLAGGHOST", "n=" $ OffN $ "|off=" $ Held);
+		OffLast = OffN;
+	}
+	foreach AllActors(class'CTFFlag', F)
+		if (F.Team < 2)
+		{
+			i = 0;
+			Held = "";
+			foreach AllActors(class'Pawn', W)
+				if (W.PlayerReplicationInfo != None && CTFFlag(W.PlayerReplicationInfo.HasFlag) != None
+					&& CTFFlag(W.PlayerReplicationInfo.HasFlag).Team == F.Team)
+				{
+					i++;
+					Held = Held $ W.PlayerReplicationInfo.PlayerID $ ",";
+				}
+			if (!F.bHidden && F.DrawType != DT_None)
+				i++;
+			foreach AllActors(class'FlagBase', B)
+				if (B.Team == F.Team && !B.bHidden && B.DrawType != DT_None)
+					i++;
+			if (i != FlagCount[F.Team])
+				Con.DDLog("FLAGCOUNT", "team=" $ F.Team $ "|n=" $ i $ "|on=" $ Held);
+			FlagCount[F.Team] = i;
+		}
+	foreach AllActors(class'Actor', A)
+	{
+		F = CTFFlag(A);
+		if (F == None && InStr(Caps(string(A.Mesh)), "FLAG") < 0)
+			continue;
+		Held = "";
+		if (F != None)
+			foreach AllActors(class'PlayerReplicationInfo', P)
+				if (P.HasFlag == F)
+					Held = Held $ P.PlayerID $ ",";
+		Sig = "class=" $ A.Class.Name $ "|name=" $ A.Name $ "|role=" $ int(A.Role) $ "|hid=" $ A.bHidden $ "|draw=" $ int(A.DrawType)
+			$ "|mesh=" $ A.Mesh $ "|base=" $ ActorName(A.Base) $ "|held=" $ Held;
+		if (F != None)
+			Sig = Sig $ "|holder=" $ ActorName(F.Holder) $ "|home=" $ F.bHome $ "|bheld=" $ F.bHeld;
+		for (i = 0; i < 16; i++)
+			if (FlagLogA[i] == A || FlagLogA[i] == None)
+				break;
+		if (i == 16)
+			continue;
+		FlagLogA[i] = A;
+		if (FlagLogS[i] != Sig)
+			Con.DDLog("FLAGLOG", Sig $ "|loc=" $ V(A.Location) $ "|owner=" $ ActorName(A.Owner));
+		FlagLogS[i] = Sig;
 	}
 }
 
@@ -782,10 +1202,16 @@ event Tick(float DeltaTime)
 		ActorPass();
 	if (bBeamFix)
 		BeamFix();
+	if (bFlagFix)
+		HoldTrack();
 	if (bFlagFix && (S == None || !S.bSeeking))
 		FlagFix(DeltaTime);
 	if (bSolid && (S == None || !S.bSeeking))
 		SolidFix();
+	if (bEmpty && (S == None || !S.bSeeking))
+		EmptyTick();
+	if (GoneN > 0 && (S == None || !S.bSeeking))
+		GoneTick();
 	if (bRich && (S == None || !S.bSeeking))
 	{
 		if (!bBasesLogged)

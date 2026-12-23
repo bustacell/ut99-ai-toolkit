@@ -15,6 +15,7 @@
 param([Parameter(Mandatory)][string]$Demo, [Parameter(Mandatory)][double]$From, [Parameter(Mandatory)][double]$To,
       [int]$Fps = 60, [Parameter(Mandatory)][string]$Cam, [string]$Ghost = '', [double]$Slomo = 0.04,
       [string]$Timeline, [Parameter(Mandatory)][string]$Out,
+      [string[]]$Exec,        # extra console commands sent with the camera setup, e.g. 'ddempty 1' or 'ddnogore 1'
       [switch]$CompressJpg)   # convert the PNG frames to JPEG (q95) when the shoot ends: ~8x less disk per frame
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '..\UTDirector.psm1') -Force
@@ -30,6 +31,7 @@ Get-ChildItem -LiteralPath $frames -File | Where-Object { $_.Extension -in '.png
 Start-UTDemo $Demo | Out-Null
 [void](Invoke-UTSeek ([math]::Max(0, $From - 1.5)))
 Send-UTCommand 'ddhud 0', 'ddghost off', 'slomo 0.3', "ddcam $Cam" -SettleMs 300
+if ($Exec) { Send-UTCommand $Exec -SettleMs 300 }
 foreach ($g in ($Ghost -split ';' | Where-Object { $_.Trim() })) { Send-UTCommand ("ddghost " + $g.Trim()) -SettleMs 200 }
 # -Timeline: "demo_t<TAB>console command" lines (mind_timeline.py); each command is sent once the demo reaches its time.
 # The demo crawls at -Slomo, so 0.1 demo s lasts seconds of real time: overlay changes land on the right frames.
