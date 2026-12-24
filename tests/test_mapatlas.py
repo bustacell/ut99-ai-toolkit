@@ -4,7 +4,9 @@ import json
 import os
 import struct
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 from helpers import TOOLS, tempdir
 
@@ -170,6 +172,40 @@ class Things(unittest.TestCase):
         atlas_read.link_teleporters([a, b])
         self.assertEqual(a["dest"], [500, 0, 0])
         self.assertNotIn("dest", b)
+
+
+class Deleted(unittest.TestCase):
+    """What a mapper deleted can still be in the file, marked bDeleteMe. The game never shows it."""
+
+    def test_deleted_things_stay_deleted(self):
+        import ut_map
+        rows = [('Model0', 'Model', {}), ('Start0', 'PlayerStart', {}), ('Start1', 'PlayerStart', dict(bDeleteMe=True)),
+                ('Start2', 'PlayerStart', dict(bDeleteMe=False)), ('Lift1', 'Mover', dict(bDeleteMe=True))]
+        props = [dict(p, Location=[250, 250, 50]) for _, _, p in rows]
+        pkg = mock.Mock(data=b'', exports=[dict(name=n, cls=c, size=1, off=i, flags=0)
+                                           for i, (n, c, _) in enumerate(rows)])
+        pkg.class_name = lambda e: e['cls']
+        floor = ([(0, 0, 0), (500, 0, 0), (500, 500, 0), (0, 500, 0)], (0, 0, 1), 0, None)
+        with mock.patch.multiple(atlas_read, model_polys=lambda *a: [floor], read_level_specs=lambda p: [],
+                                 actor_props=lambda p, e: (props[e['off']], 0)), \
+                mock.patch.multiple(atlas_read.unrpkg, open_package=lambda p: pkg, read_imports=lambda p: []):
+            got = atlas_read.read_map('DM-Test.unr')
+        self.assertEqual([t['name'] for t in got['things']], ['Start0', 'Start2'])
+        self.assertEqual((sorted(got['nav']['points']), got['movers']), (['Start0', 'Start2'], []))
+
+        out = os.path.join(self.dir(), 'map.json')
+        with mock.patch.multiple(ut_map, Package=lambda p: pkg, load_full_imports=lambda p: None,
+                                 read_model=lambda p, e: ([], [], [], [], []),
+                                 read_props=lambda p, r: dict(props[r.p])), \
+                mock.patch.object(sys, 'argv', ['ut_map.py', 'DM-Test.unr', out]), mock.patch('builtins.print'):
+            ut_map.main()
+        with open(out) as f:
+            self.assertEqual([a['name'] for a in json.load(f)['actors']], ['Start0', 'Start2'])
+
+    def dir(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        return d.name
 
 
 class Sheets(unittest.TestCase):

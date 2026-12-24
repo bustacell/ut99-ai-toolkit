@@ -270,6 +270,8 @@ def read_map(path, cuts=None):
             props, _ = actor_props(pkg, e)
         except Exception:
             continue
+        if props.get('bDeleteMe'):
+            continue  # deleted by the mapper but still in the file: the game never shows it
         loc = props.get('Location')
         if loc is None:
             continue

@@ -97,4 +97,6 @@ name, or players who still have the old version get a version mismatch online. A
   in `Engine.u`; the doctor does not report them as missing.
 - Exports with `RF_HasStack` (0x02000000) start with a state frame; skip it before the tagged properties. Mover
   brushes have it.
+- What a mapper deleted can still be in the file, marked `bDeleteMe` (AS-Overlord: over 1,000 path nodes, items and
+  starts). The level's own actor list does not name it and the game never shows it, so every reader must skip it.
 - A map file in the cache is `<GUID>.uxx`; its real name is in `cache.ini`. Use that name in reports.

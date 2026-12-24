@@ -186,6 +186,8 @@ def main():
             props = read_props(pkg, r)
         except Exception as ex:  # keep going on odd actors
             props = {'error': str(ex)}
+        if props.get('bDeleteMe'):
+            continue  # deleted by the mapper but still in the file: the game never shows it
         props['class'] = cls
         props['name'] = e['name']
         actors.append(props)
