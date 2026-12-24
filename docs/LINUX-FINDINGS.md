@@ -79,6 +79,7 @@ directory as the working directory (needed when the binary is `System64/ucc-bin-
 ## 3. Cycles CPU beats Eevee on a GPU-less box
 
 - Without a GPU, Eevee runs on llvmpipe (software GL) and was about 4× slower than Cycles CPU.
+- For single figures and small scenes, `tools/blender/ut_studio.py` is faster than both ([CLOUD-FILMS.md](CLOUD-FILMS.md)).
 - Use Cycles, CPU device, adaptive sampling and OpenImageDenoise. 48 spp + denoise is clean at 1080p;
   8 spp + denoise is fine for 640×360 previews. `academy/scout.py` honours `UT_CYCLES=1` for the same reason.
   The LVPS scenes set Cycles themselves.

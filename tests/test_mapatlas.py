@@ -1,5 +1,7 @@
 """Map atlas and map doctor: package tables of hand-built packages, dependency checks in a fake UT install, level
 splitting, playable floors, teleporter links and the PNG/SVG sheet writer. No game files needed."""
+import contextlib
+import io
 import json
 import os
 import struct
@@ -148,6 +150,19 @@ class Levels(unittest.TestCase):
         levels = atlas_read.split_levels([square(0, 0, 0)], cuts=[300, 100])
         self.assertEqual([round(l["z1"]) for l in levels][:2], [100, 300])
 
+    def test_cuts_below_zero_as_the_docs_write_them(self):
+        import map_atlas
+        root, out = tempdir(self), tempdir(self)
+        os.makedirs(os.path.join(root, "Maps"))
+        for main, words in ((atlas_read.main, ["DM-X", os.path.join(out, "x.json")]),
+                            (map_atlas.main, ["DM-X", "--out", out])):
+            for levels in (["--levels", "-1215,-799"], ["--levels=-1215,-799"]):
+                with mock.patch.object(unrpkg.Install, "find_map", lambda *a: "DM-X.unr"), \
+                        mock.patch.object(atlas_read, "read_map", side_effect=ValueError("enough")) as read, \
+                        contextlib.redirect_stdout(io.StringIO()), contextlib.suppress(ValueError):
+                    main([*words, *levels, "--ut", root])
+                self.assertEqual(read.call_args.args[1], [-1215, -799])
+
 
 class Things(unittest.TestCase):
     def test_categories(self):
@@ -195,7 +210,7 @@ class Deleted(unittest.TestCase):
 
         out = os.path.join(self.dir(), 'map.json')
         with mock.patch.multiple(ut_map, Package=lambda p: pkg, load_full_imports=lambda p: None,
-                                 read_model=lambda p, e: ([], [], [], [], []),
+                                 read_model=lambda p, e, tree: ([], [], [], [], []),
                                  read_props=lambda p, r: dict(props[r.p])), \
                 mock.patch.object(sys, 'argv', ['ut_map.py', 'DM-Test.unr', out]), mock.patch('builtins.print'):
             ut_map.main()

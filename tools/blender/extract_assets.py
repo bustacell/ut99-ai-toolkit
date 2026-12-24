@@ -8,6 +8,8 @@ python tools/blender/extract_assets.py [--maps CTF-Face DM-Morpheus ...] [--map-
 - textures: ucc batchexport <pkg> texture bmp (24-bit, files named Group.Name.bmp)
 - sounds:   ucc batchexport <pkg>.uax sound wav (+ Botpack.u weapon sounds)
 - music:    ucc batchexport <song>.umx music it, then ffmpeg (libopenmpt) -> wav
+Where ucc is missing or refuses a package (it needs every package that one refers to), ut_export.py reads the
+textures, sounds and songs directly and writes the same files.
 UT must not be running ucc in parallel. Existing outputs are skipped, so it is safe to re-run.
 
 ucc is System/ucc.exe on Windows. On Linux it is the first of System64/ucc-bin-amd64,
@@ -23,6 +25,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.dirname(HERE), HERE]
 import ddconfig  # noqa: E402  (UT root + binDirs on PATH)
+import ut_export  # noqa: E402
 from assetpaths import ASSETS, MAPS, MESHES, MUSIC, SOUNDS, TEXTURES  # noqa: E402
 
 
@@ -66,14 +69,26 @@ MUSIC_SONGS = ['utmenu23', 'Uttitle', 'Mech8', 'Godown', 'Botpck10', 'Foregone',
 CUTS = {'Foregone_60s': ('Foregone', 60), 'Suprfist_90s': ('Suprfist', 90)}   # trimmed beds used by the scene configs
 
 
+def read_directly(src, out, kind):
+    """Without ucc. One damaged package must not end the whole run."""
+    try:
+        ut_export.export(src, out, (kind,))
+    except (OSError, ValueError) as e:
+        print(f'  {os.path.basename(src)}: skipped, {e}')
+
+
 def ucc_export(src, kind, ext, out):
+    """Every texture, sound or song of one package into the empty folder out -> number of files"""
     os.makedirs(out, exist_ok=True)
-    r = subprocess.run([UCC, 'batchexport', src, kind, ext, out], cwd=UCC_CWD, capture_output=True, text=True,
-                       errors='replace')
+    how = ''
+    if os.path.isfile(UCC):
+        subprocess.run([UCC, 'batchexport', src, kind, ext, out], cwd=UCC_CWD, capture_output=True)
+    if not os.listdir(out):                              # no ucc, or it misses a package this one refers to
+        read_directly(src, out, kind)
+        how = ', read without ucc'
     n = len(os.listdir(out))
-    print(f'  {os.path.basename(src)} -> {os.path.relpath(out, ASSETS)} ({n} files)')
-    if n == 0:
-        print('   ', (r.stdout + r.stderr).strip().splitlines()[-1:] or 'ucc gave no output')
+    print(f'  {os.path.basename(src)} -> {os.path.relpath(out, ASSETS)} ({n} files{how})')
+    return n
 
 
 def find_pkg(name, exts):
@@ -99,12 +114,10 @@ def main():
     ap.add_argument('--maps', nargs='*', default=STOCK_MAPS, help='map names in UT/Maps')
     ap.add_argument('--map-file', nargs='*', default=[], help='extra .unr files (e.g. a Cache .uxx copied to .unr)')
     a = ap.parse_args()
+    if not os.path.isfile(os.path.join(SYSTEM, 'Botpack.u')):
+        raise SystemExit(f'Botpack.u not found in {SYSTEM} (check utRoot in config.json)')
     if not os.path.isfile(UCC):
-        if os.name == 'nt':
-            raise SystemExit(f'ucc.exe not found in {SYSTEM} (check utRoot in config.json)')
-        raise SystemExit(
-            f'ucc not found (looked for ucc-bin-amd64 and ucc-bin in {os.path.join(UT, "System64")} and {SYSTEM}; '
-            f'check utRoot in config.json)')
+        print(f'{os.path.basename(UCC)} not found: reading the packages directly')
     for d in (MESHES, MAPS, TEXTURES, SOUNDS, MUSIC):
         os.makedirs(d, exist_ok=True)
 
@@ -152,7 +165,10 @@ def main():
         src = find_pkg(s, [('Music', '.umx')])
         if not src or os.path.exists(wav):
             continue
-        subprocess.run([UCC, 'batchexport', src, 'music', 'it', MUSIC], cwd=UCC_CWD, capture_output=True)
+        if os.path.isfile(UCC):
+            subprocess.run([UCC, 'batchexport', src, 'music', 'it', MUSIC], cwd=UCC_CWD, capture_output=True)
+        if not glob.glob(os.path.join(MUSIC, s + '.*')):
+            read_directly(src, MUSIC, 'music')
         it = next(iter(glob.glob(os.path.join(MUSIC, s + '.*'))), None)
         if it:
             subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', it, '-ar', '48000', wav], check=True)

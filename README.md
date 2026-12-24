@@ -88,7 +88,7 @@ pwsh -File X:\UTDD\UTDemoDirector\setup\Setup.ps1 -Player YourNick -PortableRoot
 **Option B: local.** You already have UT99 469 and OBS installed:
 ```powershell
 winget install Microsoft.PowerShell Gyan.FFmpeg Python.Python.3.12 OBSProject.OBSStudio   # whatever is missing
-python -m pip install numpy pillow shapely    # shapely: only for the map atlas
+python -m pip install numpy pillow opencv-python shapely    # opencv: film checks, shapely: only for the map atlas
 git clone <repository URL from the green "Code" button> C:\UTDD    # or unzip the latest release ZIP to C:\UTDD
 pwsh -File C:\UTDD\setup\Setup.ps1 -Player YourNick -UTRoot C:\Games\UnrealTournament -DemoDirs C:\Games\UnrealTournament\Demos
 ```
@@ -121,7 +121,8 @@ git -C C:\UTDD config core.hooksPath .githooks     # refuses commits that contai
 ```
 Put your private terms (your nickname is already taken from `config.json`; add friends' nicknames, folder or
 machine names) in `config.json` `"privateTerms": [...]` or in a text file named by `"privateTermsFile"`, one per line.
-Don't run `git clean -x` in such a clone: older Git versions delete through junctions.
+Don't run `git clean -x` in such a clone: older Git versions delete through junctions. On Linux and macOS the hook also
+needs `chmod +x .githooks/pre-commit`; without it Git skips the check and only prints a hint.
 
 To scan while you keep using the PC: `.\Set-UTVideoMode.ps1 scan`, then `$env:UT_MINIMIZED='1'` before `Scan-All.ps1`
 (UT stays minimized), and `.\Set-UTVideoMode.ps1 render` before recording. `Keep-AwakeWhile.ps1 UnrealTournament`
@@ -299,6 +300,8 @@ Setup, formats, the traps already solved, and how to write your own scenes: [doc
 The same pipeline runs headless on Linux: [docs/LINUX.md](docs/LINUX.md).
 Notes from five Literal Voice Pack skits rendered on a CPU-only Linux box (Cycles, case-sensitive textures,
 resumable frames, loudness): [docs/LINUX-FINDINGS.md](docs/LINUX-FINDINGS.md).
+Thumbnails, turntables and whole films without Blender, a graphics card or the running game, for example in a cloud
+session (the renderer UT Studio with maps, lamps, effects, sound and titles, sharper skins, music from weapons, optical illusions): [docs/CLOUD-FILMS.md](docs/CLOUD-FILMS.md).
 Literal Voice Pack Vol. 2 notes — [docs/LVPS-VOL2-FINDINGS.md](docs/LVPS-VOL2-FINDINGS.md)
 (five more skits, a stinger and the episode; the pitch is [docs/LVPS-VOL2-PITCH.md](docs/LVPS-VOL2-PITCH.md)).
 Literal Voice Pack Vol. 3 notes — [docs/LVPS-VOL3-FINDINGS.md](docs/LVPS-VOL3-FINDINGS.md)
@@ -414,8 +417,9 @@ Floor plans of any map you have, and a check of what a map needs:
 python tools\mapatlas\map_atlas.py CTF-Face            # output\atlas\CTF-Face\: one PNG + SVG per level, and the JSON
 python tools\mapatlas\map_atlas.py --all --prefix CTF- # every CTF map in Maps\ and the download cache
 python tools\mapatlas\map_doctor.py CTF-SomeMap        # missing packages, missing textures, version conflicts
+python tools\blender\ut_studio_map.py DM-Deck16][ OUT.png --above      # the whole map as a picture, looking into its rooms
 ```
-Both only read map files. With Claude Code, just ask ("make floor plans of my DM maps", "why is this map black?").
+They only read map files. With Claude Code, just ask ("make floor plans of my DM maps", "why is this map black?").
 If a tool can't do what you need yet, ask your agent to build on it: the JSON has everything the sheets show.
 Details and traps: [docs/MAPATLAS.md](docs/MAPATLAS.md).
 
@@ -438,6 +442,9 @@ Your own `UnrealTournament.ini` and `User.ini` are not changed. Shot types and t
   folders (unplugged drives, ambiguous names), FFmpeg with libopenmpt, Python packages, OBS, writable work folders,
   the privacy hook, a running job, and with `-Plan` every shot, demo and the music file. It launches nothing.
   Relative paths in a plan are read from the current folder, as the renderer does.
+- Before a film goes out: `python tools/flash_check.py film.mp4` (does it flash too fast for people with photosensitive
+  epilepsy? limits of WCAG 2.2), `python tools/av_sync.py film.mp4` (does every hit sound when it is seen?), and
+  `python tools/fit_size.py film.mp4 --mb 30` for a copy that fits the size limit of a chat.
 - Offline tests (no game, no OBS, synthetic data): `python -m unittest discover -s tests -v` and
   `pwsh -File tests/Test-PowerShell.ps1`. They also run on every pull request (`.github/workflows/tests.yml`).
 

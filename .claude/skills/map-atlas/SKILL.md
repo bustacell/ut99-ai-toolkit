@@ -17,6 +17,8 @@ Needs: Python with `numpy`, `pillow` and `shapely` (the doctor needs nothing bey
 - Every map of a kind, download cache included: `python tools/mapatlas/map_atlas.py --all --prefix CTF-`. Run it in
   the background; a big collection takes a while.
 - A cut between floors in the wrong place: give the heights yourself, `--levels -1215,-799` (one map).
+- Not a plan but a picture of the whole map at an angle, textured and lit, with a view into its rooms:
+  `python tools/blender/ut_studio_map.py "DM-Deck16][" OUT.png --above` (needs `moderngl` and `opencv-python`).
 - Real player routes from demo scans: `tools/mapgen/match_trails.py` writes a JSON, pass it with `--routes`.
 
 Results are in `output/atlas/<map>/`: `<map>_all` shows everything and `<map>_L<n>` one level (a map with a

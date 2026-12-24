@@ -1,7 +1,7 @@
 """check_private.py: finds private terms, and never reports OK when it could not look."""
 import os, shutil, subprocess, unittest
 
-from helpers import TOOLS, run, tempdir, write_json
+from helpers import REPO, TOOLS, run, tempdir, write_json
 
 
 def toolkit_copy(test, terms=("SecretNick",)):
@@ -90,6 +90,15 @@ class PrivacyCheck(unittest.TestCase):
         git(d, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--no-verify", "-m", "x")
         r = check(d, "--all")
         self.assertEqual(r.returncode, 1, r.stdout)
+
+
+@unittest.skipUnless(shutil.which("git") and os.path.exists(os.path.join(REPO, ".git"))
+                     and os.path.exists(os.path.join(REPO, "public", "manifest.txt")), "needs the private Git checkout")
+class Hook(unittest.TestCase):
+    def test_hook_runs_on_linux_and_macos(self):
+        """Git skips a hook without the executable bit there and only prints a hint: the check would never run."""
+        r = subprocess.run(["git", "ls-files", "-s", ".githooks/pre-commit"], cwd=REPO, capture_output=True, text=True)
+        self.assertTrue(r.stdout.startswith("100755"), r.stdout)
 
 
 if __name__ == "__main__":

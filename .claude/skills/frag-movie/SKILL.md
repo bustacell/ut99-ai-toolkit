@@ -131,6 +131,10 @@ Before starting, tell the user: UT and OBS will flash and jump around, and the P
 - Before showing any cut: `python tools\jump_check.py <film>.mp4 --cuts <plan>.json` (jumps in the picture that a
   contact sheet hides). For films from logged bot matches, pick moments with `tools\mind\mind_hits.py` and check
   every camera with `tools\mind\mind_clean.py` before capturing (`docs/INSIDE-THE-MIND.md`, Footage checks).
+- Before handing a film over: `python tools\flash_check.py <film>.mp4` (combos and muzzle flashes add up; more than
+  three a second can trigger seizures) and `python tools\av_sync.py <film>.mp4` (does every hit sound when it is seen?).
+  Exit code 1 = fix it; how is in `docs/CLOUD-FILMS.md` section 5. `av_sync.py` exit code 2 = nothing measured, which is
+  common under loud music and is no pass: name a few hits with `--at S,S,S` or give the effects alone with `--audio`.
 
 - First-person slow motion looks stepped (the demo stores about 78 views a second): run the clip through
   `python tools\steady_slowmo.py CLIP.mp4 OUT.mp4 --from S --to S --dot 960,540,8` before cutting (`docs/HANDOVER.md`, trap 61).

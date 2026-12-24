@@ -164,7 +164,7 @@ def skip_properties(pkg, r):
 
 
 def read_mesh(pkg, name):
-    e = pkg.find(name)
+    e = pkg.find(name, 'LodMesh')                        # a class often has the name of its mesh
     r = Reader(pkg.data, e['off'])
     end = e['off'] + e['size']
     ver = pkg.ver
@@ -184,14 +184,14 @@ def read_mesh(pkg, name):
     verts_raw = np.frombuffer(r.raw(4 * n), dtype='<u4').copy()
     n = lazy_start()
     r.raw(16 * n)  # Tris (empty for LodMesh)
-    seqs = []
+    seqs, notes = [], {}                                 # notes: what the game does at which part (0..1) of a sequence
     for _ in range(r.idx()):
         sname = pkg.names[r.idx()]
         group = pkg.names[r.idx()]
         start, count = r.i32(), r.i32()
-        for _ in range(r.idx()):
-            r.f32()
-            r.idx()
+        marks = [(r.f32(), pkg.names[r.idx()]) for _ in range(r.idx())]
+        if marks:
+            notes[sname] = marks
         rate = r.f32()
         seqs.append((sname, group, start, count, rate))
     n = lazy_start()
@@ -256,7 +256,7 @@ def read_mesh(pkg, name):
 
     info = dict(name=name, version=ver, frame_verts=frame_verts, anim_frames=anim_frames,
                 model_verts=model_verts, special_verts=special_verts, scale=scale, origin=origin,
-                rot_origin=rot_origin, textures=textures, seqs=seqs)
+                rot_origin=rot_origin, textures=textures, seqs=seqs, notes=notes)
     return dict(frames=frames, faces=faces_raw[:, :3], wedge_v=wedge_v, wedge_uv=uv,
                 face_mat=faces_raw[:, 3], mat_tex=mats['tex'].astype(np.int32),
                 mat_flags=mats['flags'].astype(np.int64), info=info)
@@ -272,7 +272,7 @@ def main():
     m = read_mesh(pkg, sys.argv[2])
     info = m.pop('info')
     np.savez_compressed(sys.argv[3], info=json.dumps(info), **m)
-    print(json.dumps({k: v for k, v in info.items() if k != 'seqs'}))
+    print(json.dumps({k: v for k, v in info.items() if k not in ('seqs', 'notes')}))
     print('faces', len(m['faces']), 'wedges', len(m['wedge_v']), 'mats', m['mat_tex'].tolist(), [hex(f) for f in m['mat_flags']])
     print('seqs', ', '.join(f"{s[0]}({s[3]})" for s in info['seqs']))
 

@@ -31,6 +31,12 @@ INSIDE THE MIND (a bot match with the bots' real decision variables logged by th
 the demo and projected over in-engine frames with the exact camera pose) is in `docs/INSIDE-THE-MIND.md`.
 UTSoccer (an 11 v 11 bot football game type with a broadcast HUD, and SOC-* stadium maps sharing one pitch layout)
 is in `docs/SOCCER.md`. Never launch it with `?Class=` (UT saves that class as the default player in User.ini).
+Films without Blender, a graphics card or the running game, for example in a cloud session (UT Studio, `ut_studio.py`, renders
+figures, maps and small scenes in software OpenGL and makes their sound, subtitles and titles; sharper skins, music
+from weapons, optical illusions, long renders in pieces) are in `docs/CLOUD-FILMS.md`. Run its checks on every finished
+film: `tools/flash_check.py` (photosensitive viewers) and `tools/av_sync.py`. UT Studio doesn't replace Blender:
+showpieces that live from their light, map tours and crowds stay there. Choose with the table at the top of
+`.claude/skills/blender-studio/SKILL.md`.
 MINIATURES (stock maps as museum models, one camera through the whole gallery without a cut) is in
 `docs/MINIATURES.md`. Read its section 2 before any camera flight over or through map geometry: the user rejects
 every clipped, brushed or dissolving wall, so keep the camera above the geometry around it with a margin, check the

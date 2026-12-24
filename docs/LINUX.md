@@ -14,6 +14,7 @@ The longer run that produced five Literal Voice Pack skits is [LINUX-FINDINGS.md
 
 - **Case-sensitive texture lookup.** `utblend.soldier_skins()` asks for `Blkt4Malcom.bmp`, the export is `blkt4Malcom.bmp`. Windows ignores case, Linux fails silently and falls back to the generic `Blkt4.bmp` face, so "Malcolm" renders with the wrong face. Same risk in `find_texture()` (`GenFluid` vs `genfluid`, `UTcrypt` exported as `utcrypt`). `find_texture`, `soldier_skins` and `skins_for` now match package directories and filenames case-insensitively and print a warning when a skin slot matches nothing. The named package is still searched before `MyLevel_*`, and `Name.bmp` still wins over `Group.Name.bmp`.
 - `extract_assets.py` picks the commandlet binary for the OS: `System/ucc.exe` on Windows, and on Linux the first file that exists among `System64/ucc-bin-amd64`, `System/ucc-bin-amd64`, `System64/ucc-bin` and `System/ucc-bin`. It runs with that binary's directory as the working directory. `Botpack.u` is still read from `System`.
+- Without a working `ucc`, `extract_assets.py` reads textures, sounds and music with `tools/blender/ut_export.py`. Five traps of `ucc` on Linux (two at a time destroy their settings, one missing package blocks others): [CLOUD-FILMS.md](CLOUD-FILMS.md) section 2.
 
 ## Verified facts
 
@@ -23,6 +24,7 @@ The longer run that produced five Literal Voice Pack skits is [LINUX-FINDINGS.md
 
 ## Performance (CPU-only box)
 
+- Single figures, thumbnails and small scenes don't need Blender: `tools/blender/ut_studio.py` renders a 1080p picture in 4 s and a clip at 0.8 s per frame in software OpenGL. Maps as sets, effects, sound, titles and whole films in a cloud session: [CLOUD-FILMS.md](CLOUD-FILMS.md).
 - Cycles on CPU: about 11 s per frame at 1280x720. Eevee was about 4x slower without a GPU. Prefer Cycles on headless CPU machines. `malcolm_yeehaw.py` renders with Cycles for that reason.
 
 ## Known gaps in the pilot

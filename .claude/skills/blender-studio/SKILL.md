@@ -6,9 +6,31 @@ description: Render scripted scenes from UT99's own assets in Blender with the B
 # Blender studio (UT99 AI Toolkit)
 
 This module never records the game. It reads UT99's maps, meshes, animations, textures, sounds and music from the
-user's own install, rebuilds them in **Blender** (headless, driven from Python) and renders scripted scenes. Read
-`CLAUDE.md` (rules) first, then `docs/BLENDER.md` completely: setup, file formats, the axis conversion and the traps
-already solved. Talk to the user in plain words: they may not be technical. You never need to open the Blender UI.
+user's own install, rebuilds them (headless, driven from Python) and renders scripted scenes. Read `CLAUDE.md` (rules)
+first. Then choose the renderer below and read only what belongs to it:
+- **Blender:** `docs/BLENDER.md` completely (setup, file formats, the axis conversion and the traps already solved).
+- **UT Studio:** `docs/CLOUD-FILMS.md` section 3; its other sections when you get there (4 long renders, 5 checks, 8 sound,
+  9 "you see this: the cause is that"). `docs/BLENDER.md` isn't needed.
+
+Talk to the user in plain words: they may not be technical. You never need to open the Blender UI.
+
+## Choose the renderer first: Blender or UT Studio
+
+The toolkit has two. **UT Studio** (`tools/blender/ut_studio.py`) is fast (seconds a frame or less, no Blender), but fast is not a
+reason to pick it for a film that lives from its light. Decide by what the picture needs:
+
+| Choose | When |
+|---|---|
+| **Blender** | A showpiece whose light makes the film (like MINIATURES); a map seen whole or flown through; crowds; bounced light; exact mirrors, glass or water; many lamps with shadows; hands that touch props |
+| **UT Studio** | Shorts, quick ideas, thumbnails, cut-outs and turntables with a few figures, weapons and props, on a set of your own or in one place of a map; a quick look into a whole map from above (`ut_studio_map.py MAP OUT.png --above`); rockets, smoke, beams and explosions; rehearsals of a cut; computers or cloud sessions without Blender or a graphics card |
+
+- **What UT Studio can't do:** light doesn't bounce; more than 8 lamps at a time; exact mirrors (armour reflects the room
+  coarsely); glass and water; shadows of smoke; lifts, doors, trees and other things that stand in a map; the painted sky
+  of a map. If the idea needs one of these, use Blender.
+- If the user names a renderer, use that one. If both fit, say in one sentence which one you take and why.
+- For a big film where it is unclear, render the same key picture with both and let the user choose before the long render.
+- If Blender is the right one but isn't installed, say so and offer the setup; don't switch to the fast one silently.
+- Both can serve one film: rehearse the cut with UT Studio, then render the final in Blender.
 
 Pick the right reference before you start; each has its own workflow and its own traps:
 - **Skit, taunt movie, dialog, a data-driven multi-chapter film:** `docs/BLENDER.md` (section 6: TAUNT ACADEMY engine,
@@ -28,6 +50,9 @@ Pick the right reference before you start; each has its own workflow and its own
 - **Bot portraits, yearbook pages, 9:16 Shorts:** `docs/BOT-YEARBOOK-FINDINGS.md`, `docs/BOT-YEARBOOK-SHORTS.md`.
 - **A documentary about one frag-movie run (4K, narration, arena shots from scan data):** `docs/MAKINGOF.md`.
 - **Headless Linux box (Cycles on CPU, case-sensitive texture names):** `docs/LINUX.md`.
+- **UT Studio (thumbnails, turntables, films with a few figures), optical illusions, a cloud session:**
+  `docs/CLOUD-FILMS.md`; start from `docs/examples/ut-studio/pasture.py` (own set) or `arena.py` (a map, effects, sound, a title). Sound, titles
+  and fades are written beside the shots; don't build them in a second program.
 
 Work in this order and tell the user what happens at each step. Long renders run in the background for hours; say
 so before you start them, and keep the PC awake (`tools\Keep-AwakeWhile.ps1 blender` in a hidden pwsh).
@@ -116,6 +141,11 @@ Conventions you will need (details in `docs/BLENDER.md` section 3):
 - Contact sheet of the final: `ffmpeg -i <film> -vf "fps=1/3,scale=320:-1,tile=8x8" -frames:v 1 sheet.png`. Then
   full-res frames of transitions, effects and the ending; look for one-frame glitches (a camera clipping through
   something shows as one dark or odd frame).
+- Flashes and sync of the finished film: `python tools\flash_check.py <film>` (more than three a second can trigger
+  seizures; it names the second) and `python tools\av_sync.py <film> --audio <effects.wav>` (does every hit sound when
+  it is seen?). Exit code 1 = fix it before you hand the film over; 2 from `av_sync.py` = nothing measured, name
+  moments with `--at` (`docs/CLOUD-FILMS.md` section 5). A UT Studio film brings both along: `--at MIX.json --audio
+  MIX_effects.wav`.
 - Loudness: `ffmpeg -i <film> -af ebur128=peak=true -f null NUL` (about -14 LUFS, true peak under -1 dB). You can't
   listen: say so, and offer to rebalance music, voices and effects.
 - Hand over the MP4 path with an honest list of what is still imperfect (with numbers: cm, frames). Replace single

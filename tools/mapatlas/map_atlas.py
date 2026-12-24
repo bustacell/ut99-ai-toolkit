@@ -60,7 +60,7 @@ def main(argv=None):
     ap.add_argument('--routes', help='match_trails.py JSON with real player routes (one map)')
     ap.add_argument('--levels', default='auto', help='auto, or cut heights z1,z2,... (one map)')
     ap.add_argument('--no-rotate', action='store_true')
-    a = ap.parse_args(argv)
+    a = ap.parse_args(atlas_read.signed(argv, '--levels'))
     inst = unrpkg.Install(a.ut or ut_root_default())
     names = list(a.maps)
     if a.all:

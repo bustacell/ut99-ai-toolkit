@@ -66,7 +66,7 @@ $env:UV_PYTHON_BIN_DIR     = 'X:\UTDD\python\bin'
 $env:UV_CACHE_DIR          = 'X:\UTDD\uv\cache'
 X:\UTDD\uv\uv.exe python install 3.12
 $py = (Get-ChildItem X:\UTDD\python -Recurse -Filter python.exe | Sort-Object { $_.FullName.Length } | Select-Object -First 1).FullName
-X:\UTDD\uv\uv.exe pip install --python $py --system --break-system-packages numpy pillow
+X:\UTDD\uv\uv.exe pip install --python $py --system --break-system-packages numpy pillow opencv-python-headless
 ```
 
 ## 6. PowerShell 7 (only if `pwsh` isn't on the PC)
@@ -80,6 +80,17 @@ From https://www.moddb.com/mods/nali-weapons-3/downloads (file "Ultra Gore SSE (
 ~5 MB, by Feralidragon) download the zip, check its MD5 against the one on the ModDB file page, and copy the three
 files of its `System` folder (`NWUltraGoreSSEd.u`, `.int`, `NWUltraGoreSSE.ini`) into `X:\UTDD\UT99\System`. Run
 setup afterwards: it then installs `DDUltraGore.u`. Gore is a per-film choice; ask first.
+
+## 6c. Optional: Real-ESRGAN and moderngl (docs/CLOUD-FILMS.md)
+
+- `tools\blender\sharpen_skins.py` redraws UT's 256-pixel skins at 1024 pixels for 4K close-ups. From
+  https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0 download `realesrgan-ncnn-vulkan-20220424-windows.zip`
+  (45 MB, BSD licence) and extract it to `X:\UTDD\realesrgan`. Only two of its files are used:
+  `models\realesrgan-x4plus.param` and `.bin`.
+- `tools\blender\ut_studio.py` renders models without Blender or a graphics card.
+
+Python packages for both, with the last line of section 5: `ncnn moderngl` instead of the package
+names there.
 
 ## 7. Setup
 

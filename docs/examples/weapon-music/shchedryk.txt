@@ -1,0 +1,53 @@
+# Shchedryk, Mykola Leontovych, 1916 (public domain), its first 28 bars and the return, transcribed for this toolkit.
+# The song that English speakers know as Carol of the Bells; its English words (1936) are not free, the music is.
+#
+#   python tools/weapon_music.py docs/examples/weapon-music/shchedryk.txt OUT.wav --events OUT.json
+#
+# One bar lasts one second, so at 60 fps every note falls on a whole frame.
+beat 180
+bar 3
+room 1.1 -13
+
+# the choir: enforcer, shock rifle, pulse gun, flak cannon
+voice soprano  enforcer.E_Shot      up 12  level 0    pan -0.08  decay 0.22  bright 0.66  blast 1
+voice alto     ASMD.TazerFire       up 0   level -1.5 pan 0.42   decay 0.42  bright 0.74  blast -3
+voice tenor    PulseGun.PulseFire   up 0   level -3   pan -0.45  decay 0.18  bright 0.78  blast -2
+voice bass     flak.shot1           up 12  level -4   pan 0.12   decay 0.35  bright 0.70  blast -6
+
+soprano | [Bb4 A4:.5 Bb4:.5 G4 |]x16
+soprano | [D5 C5:.5 D5:.5 Bb4 |]x4
+soprano | G5! G5:.5 G5:.5 F5:.5 Eb5:.5 | D5 D5:.5 D5:.5 C5:.5 Bb4:.5 | C5 C5:.5 C5:.5 D5:.5 C5:.5 | G4 G4 G4 |
+soprano | [D4:.5 E4:.5 F#4:.5 G4:.5 A4:.5 Bb4:.5 | C5:.5 D5:.5 C5 Bb4 |]x2
+soprano | [Bb4 A4:.5 Bb4:.5 G4 |]x5
+
+alto    | [-:3 |]x4 [G4:3 | F4:3 | Eb4:3 | D4:3 |]x2
+alto    | [G4 G4 G4 |]x4
+alto    | [Bb4 A4:.5 Bb4:.5 G4 |]x4
+alto    | [G4 G4 G4 |]x4
+alto    | [D4:3 | E4 F#4 G4 |]x2
+alto    | D4:3 | C4:3 | F4:3 | Eb4:3 | D4:2 - |
+
+tenor   | [-:3 |]x8 Eb4:3 | D4:3 | C4:3 | G3:3 |
+tenor   | C4 C4 C4 | D4 D4 D4 | Eb4 Eb4 Eb4 | D4 D4 D4 |
+tenor   | D4:3 | E4:3 | F4 Eb4 D4 | G4:.5 F4:.5 Eb4 D4 |
+tenor   | D4 Eb4:.5 Eb4:.5 D4:.5 C4:.5 | D4 D4 D4 | Eb4 Eb4:.5 Eb4:.5 F4:.5 Eb4:.5 | D4 D4 D4 |
+tenor   | [Bb3 A3:.5 Bb3:.5 G3 |]x4
+tenor   | [G3:3 |]x4 G3:2 - |
+
+bass    | [-:3 |]x12 Eb3 Eb3 Eb3 | G3 G3 G3 | C4 C4 C4 | G3 G3 G3 |
+bass    | [G3 G3 G3 |]x4
+bass    | [Bb3 A3:.5 Bb3:.5 G3 |]x4
+bass    | [D3:3 |]x3 D3:2 Eb3 |
+bass    | F3:3 | Eb3:3 | D3:3 | C3:3 | G2:2 - |
+
+# the drums: rockets on every bar, explosions between them, a minigun roll into each new part, blades off the beat
+voice rocket   Eightball.Ignite     level -1  pan -0.3  cut 0.6  low 50
+voice boom     General.Explg02      level -5  pan 0.35  cut 1.2  low 45
+voice roll     minigun2.M2RegFire   level -6  pan -0.3  cut 0.08 low 170
+voice blade    Razorjack.StartBlade level -8  pan 0.55  cut 0.1  low 1500
+
+rocket  | [-:3 |]x4 [x:3 |]x23 x:2 - |
+boom    | [-:3 |]x11 - x:2 | [-:3 |]x3 [- x x |]x11 - x - |
+roll    | [-:3 |]x11 - <-3> [x:.25]x4 <0> [x!:.25]x4 | [-:3 |]x3 - <-3> [x:.25]x4 <0> [x!:.25]x4 |
+roll    | [-:3 |]x3 - <-3> [x:.25]x4 <0> [x!:.25]x4 | [-:3 |]x3 [x:.25]x12 | [-:3 |]x4
+blade   | [-:3 |]x16 [-:.5 x x x:.5 |]x11 -:3 |

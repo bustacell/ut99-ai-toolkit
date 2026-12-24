@@ -17,6 +17,9 @@ python tools\mapatlas\map_doctor.py CTF-SomeMap                    # dependency 
 python tools\mapatlas\map_doctor.py --all-maps --quiet --json report.json
 ```
 
+Not a plan but a picture of the whole map at an angle, textured and lit, with a view into its rooms:
+`python tools\blender\ut_studio_map.py DM-Deck16][ OUT.png --above` ([CLOUD-FILMS.md](CLOUD-FILMS.md) section 3).
+
 ## 1. The atlas
 
 `atlas_read.py` writes `<map>.atlas.json`; `atlas_draw.py` draws the sheets from it; `map_atlas.py` runs both for any

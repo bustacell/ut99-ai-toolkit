@@ -12,6 +12,9 @@ For a dramatic Deck16 scene with a reproducible teaser and production notes, see
 For a UHD channel film with grounded bot animation, stock weapon effects and a 65-shot edit, see [APOGEE](APOGEE.md).
 
 Everything here runs headless. You (or your AI) write Python and look at probe renders. You never need to open the Blender UI.
+Shorts, tests and thumbnails with a few figures, also in one place of a map, can be faster in UT Studio, `ut_studio.py`
+([CLOUD-FILMS.md](CLOUD-FILMS.md)); the
+[Blender studio skill](../.claude/skills/blender-studio/SKILL.md) says when to take which.
 With Claude Code, `/blender-studio` (`.claude/skills/blender-studio/SKILL.md`) walks through this workflow step by step.
 
 ## 1. Setup
@@ -39,7 +42,11 @@ Example paths are placeholders in `config.linux.example.json` at the repo root.
 |---|---|---|
 | `tools/blender/assetpaths.py` | both | Paths from `config.json` (assets, work, Blender, fonts); puts `binDirs` on PATH |
 | `tools/blender/extract_assets.py` | Python | Meshes, maps, textures, sounds, music from your UT install → `assets/ut` |
+| `tools/blender/ut_export.py PACKAGE OUT_DIR` (`--list`) | Python | Textures, sounds and songs out of a package without `ucc` (`--png`: masked skins with their real holes); `extract_assets.py` falls back to it |
 | `tools/blender/ut_mesh.py PKG.u MESH OUT.npz` (`--list`) | Python | UT99 LodMesh reader |
+| `tools/blender/ut_studio.py PACKAGE MESH OUT.png\|.mp4` | Python | Thumbnails, cut-outs, turntables and small scenes of models in seconds, without Blender or a graphics card ([CLOUD-FILMS.md](CLOUD-FILMS.md)) |
+| `tools/blender/ut_studio_map.py`, `ut_studio_fx.py`, `ut_studio_film.py`, `ut_studio_sound.py`, `ut_studio_title.py` | Python | For UT Studio: a map as the set, smoke, fire and beams, films in pieces, their sound, titles and fades ([CLOUD-FILMS.md](CLOUD-FILMS.md) sections 3 and 8) |
+| `tools/blender/sharpen_skins.py IN... OUT_DIR --model FILE` | Python | Skins at 1024 instead of 256 pixels for 4K close-ups (Real-ESRGAN on the processor, optional download) |
 | `tools/blender/ut_map.py MAP.unr OUT.json` | Python | Compiled BSP level + actors reader |
 | `tools/blender/utblend.py` | Blender | Library: map/lights/material import, `Character`, props, weapon attach, skins |
 | `tools/blender/scene_zcheck.py` | Blender | Finds z-fighting in a scene before a long render (also as a module: `scene_zcheck.report(scene)`); uses `tools/zfight.py` |
@@ -89,7 +96,8 @@ exporter ("No 3d exporter found"), and `ucc ... model t3d` only gives the separa
   int LatentAction, then an Offset idx **only if Node ≠ 0**. Getting this wrong garbles every property.
 
 **Textures:** `ucc batchexport X.utx texture bmp` writes `Group.Name.bmp` (24-bit, **no palette**). Masked surfaces are
-keyed on near-black. `find_texture` resolves `pkg/name.bmp` and `pkg/Group.name.bmp` case-insensitively, then the map's `MyLevel_*` exports the same way (Linux writes `blkt4Malcom.bmp` and `utcrypt.bmp`).
+keyed on near-black, which also cuts dark pixels out of a skin; `ut_export.py --png` writes the real holes (palette entry
+0) as alpha. `find_texture` resolves `pkg/name.bmp` and `pkg/Group.name.bmp` case-insensitively, then the map's `MyLevel_*` exports the same way (Linux writes `blkt4Malcom.bmp` and `utcrypt.bmp`).
 
 **Axes and scale**
 - Unreal (X forward, Y right, Z up, left-handed) → Blender `(x, -y, z) * 0.02` (50 UU = 1 m).

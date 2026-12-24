@@ -30,7 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), 'blender')]
 import unrpkg  # noqa: E402
 from ut_mesh import Reader  # noqa: E402
-from ut_map import read_model, read_props  # noqa: E402
+from ut_map import read_model, read_props, signed  # noqa: E402
 
 FLOOR_NZ = 0.70
 RF_HAS_STACK = 0x02000000
@@ -412,7 +412,7 @@ def main(argv=None):
     ap.add_argument('out')
     ap.add_argument('--ut')
     ap.add_argument('--levels', default='auto')
-    a = ap.parse_args(argv)
+    a = ap.parse_args(signed(argv, '--levels'))
     from map_doctor import ut_root_default
     inst = unrpkg.Install(a.ut or ut_root_default())
     cuts = None if a.levels == 'auto' else [float(z) for z in a.levels.split(',') if z.strip()]
