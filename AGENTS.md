@@ -30,6 +30,7 @@ Workflows (skills):
   `.agents/skills/map-atlas/SKILL.md` points to `.claude/skills/map-atlas/SKILL.md` (built on `docs/MAPATLAS.md`).
 - **Bot film (a bot match on any map, filmed and cut to a reel; no demo, no OBS):** `.agents/skills/bot-film/SKILL.md`
   points to `.claude/skills/bot-film/SKILL.md`.
+- **Staged scenes in the real game (placed figures, planned camera, a sky that stops):** `docs/STAGE.md`.
 - Everything else (the other film formats) is in the README sections and `docs/`; start with `docs/HANDOVER.md` for
   the game side.
 

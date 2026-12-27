@@ -12,6 +12,8 @@ Needs: PowerShell 7, ffmpeg 8 or newer on PATH (`gfxcapture`), Python with `open
 UT's `System` folder. Build that once with the game closed: `.\tools\Build-DDFilm.ps1`. It adds one package to the UT
 install; say so first. `UnrealTournament.ini` and `User.ini` stay untouched (the run uses copies).
 
+A planned shot instead of a fight (figures in set places, a set camera path): `tools/mapgen/stage.py`, `docs/STAGE.md`.
+
 ## Steps
 
 1. **Record takes.** Each take is one bot match:
@@ -64,6 +66,9 @@ The director is UnrealScript; change it in `ut/DDFilm/Classes/DDFilmSpectator.uc
   mute: a muted device records silence. Ask the user before unmuting anything, and say that everything the computer
   plays lands in the take (mute notifications). The map's music is off, because it would jump at every cut of the reel;
   `-Music` keeps it.
+  The recorder warns when a take is silent.
+- **"The take is CHOPPY":** now and then the screen capture delivers only a few new pictures a second without any
+  error. Record the take again.
 - Black faces in old maps (crates on Deck16) are surfaces without light in the map itself, not a camera fault.
 - The picker says "not certain" when it cannot match the log to the video (very short takes, few cuts): it then uses the
   cuts it sees and ignores the kills. Takes of two minutes and more match reliably.

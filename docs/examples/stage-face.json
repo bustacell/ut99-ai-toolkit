@@ -1,0 +1,22 @@
+{
+  "note": "Two teams on the bridge of CTF-Face lower their guns and turn away from each other while the sky comes to rest. See docs/STAGE.md",
+  "map": "CTF-Face",
+  "seconds": 14,
+  "hide_items": true,
+  "shots": [
+    {"at": 0, "keys": [[2728, -275, -1404, 2728, -775, -1380, 86]]},
+    {"at": 4, "keys": [[2300, -1250, -1330, 2700, -700, -1350, 70], [2750, -1330, -1330, 2750, -700, -1350, 70], [3200, -1250, -1330, 2800, -700, -1350, 70]]},
+    {"at": 10, "keys": [[2728, -275, -1404, 2728, -775, -1380, 86], [2728, -330, -1404, 2728, -830, -1380, 86]]}
+  ],
+  "figures": [
+    {"who": "Blake", "team": "blue", "at": [2600, -745, -1330], "yaw": 0, "gun": "SniperRifle", "pose": "aim",
+     "turn": {"at": 1.5, "seconds": 2.6, "yaw": -90, "pose": "rest"}, "back": {"at": 11.5, "seconds": 1.4}},
+    {"who": "Othello", "team": "blue", "at": [2505, -790, -1330], "yaw": 2, "gun": "ShockRifle", "pose": "aim",
+     "turn": {"at": 4.6, "seconds": 2.6, "yaw": -90, "pose": "rest2"}, "back": {"at": 11.6, "seconds": 1.4}},
+    {"who": "Malcolm", "team": "red", "at": [2850, -735, -1330], "yaw": 180, "gun": "UT_FlakCannon", "pose": "aim",
+     "turn": {"at": 2.5, "seconds": 2.6, "yaw": -90, "pose": "rest"}, "back": {"at": 11.55, "seconds": 1.4}},
+    {"who": "Anna", "team": "red", "at": [2945, -790, -1330], "yaw": 176, "gun": "SniperRifle", "pose": "aim",
+     "turn": {"at": 5.4, "seconds": 2.6, "yaw": -90, "pose": "rest"}, "back": {"at": 11.65, "seconds": 1.4}}
+  ],
+  "sky": {"stop": 4, "brake": 2, "restart": 11}
+}

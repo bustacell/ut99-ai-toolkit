@@ -11,7 +11,7 @@ for the player's own nickname (`config.json` "player" in your setup); other play
 setup\Setup.ps1              one-time setup (requirements, config.json, UT ini, OBS profile/scene/WebSocket, music)
 setup\obs\                   OBS profile + scene collection templates ("UTVideo", scene "UT99")
 ut\DemoDirector.u            compiled helper package (copied to UT\System by setup)
-ut\DemoDirector\Classes\     its UnrealScript source (DDConsole, DDWatcher, DDCam, DDTake, DDCineHUD, DDBlankHUD)
+ut\DemoDirector\Classes\     its UnrealScript source (DDConsole, DDWatcher, DDLate, DDCam, DDTake, DDCineHUD, DDBlankHUD)
 tools\DDConfig.ps1           shared settings for the PowerShell tools (config.json; relative paths; binDirs on PATH)
 tools\ddconfig.py            the same for Python
 tools\UTDirector.psm1        UT control: launch, exec channel, log reader, status, seek, stop
@@ -59,7 +59,7 @@ accurate in time-based mode), `pause` (toggle), `spectate`, `firstperson`, `view
 `viewclass`, `setaccel`, `followmycam`, `demopanel`. Full list: `_downloads\udemo-src\Readme.txt` section 7.
 
 **Our exec commands:** `ddstatus`, `ddplayers`, `ddhud 0|1` (0 = blank HUD + no console lines = clean), `ddmark <s>`,
-`ddbeamfix 0|1` (zero-ping beam fix, on by default, trap 47), `ddflagfix 0|1` (ghost flag fix, on by default, trap 52), `ddsolid 0|1` (translucent players drawn solid, trap 58),
+`ddbeamfix 0|1` (zero-ping beam and combo ring fix, on by default, trap 47), `ddflagfix 0|1` (ghost flag fix, on by default, trap 52), `ddsolid 0|1` (translucent players drawn solid, trap 58),
 `ddbeams 0|1` (effects / beam log).
 
 **Recording (Render-Clip):** seek to start minus 2 s (x speed), pause, set camera, slomo and HUD, verify with `ddstatus`
@@ -226,13 +226,24 @@ output, AMF "HQ" (~78 Mbit/s), path `C:/Games/UTVideo/recordings` (forward slash
       the chain `if (Owner == None || Owner.Role != ROLE_AutonomousProxy)`, and the recorder's pawn IS the autonomous
       proxy in his own demo; uDemo also hides owned `bOwnerNoSee` actors in first person (`DemoPlaybackSpec.CheckFx`).
 
-    `DDWatcher.BeamFix` (on by default) hides the stray and calls `SetOwner(None)` on the server copy before its first
-    Timer, so the mod's own code draws the whole beam in every view. It must run after `ActorPass` (the `SHOT` line needs
-    the owner). The beam now appears with the server's hit (one ping after the fire sound, together with the death).
+    Some servers (LCWeapons `FV_AdaptiveBeam`) send no server copy at all: then the stray is all the demo has.
+
+    Fix (on by default): `DDWatcher.AimStray` repairs the stray. It keeps its place and moment and gets the direction it
+    had on the recorder's screen: along the recorder's `ViewRotation` to the ball, the combo ring or the wall it hit
+    (`RecorderAim`), with the numbers of `ShockRifle.SpawnEffect`, so the mod's own code draws the whole beam. The server
+    copy of the same shot, one ping later, is dropped. A server copy without a stray gets `SetOwner(None)` before its
+    first Timer (`BeamFix`, after `ActorPass`: the `SHOT` line needs the owner). While seeking strays are only hidden.
     `ddbeamfix 0` shows the raw demo again; `ddbeams 1` logs every Effects actor once (`FX`), every shock beam when its
-    data changes (`BEAM`) and what the fix did (`BEAMFIX`). Other players' beams were never affected. **Clips rendered
-    before this fix keep the double beam: re-render them.** Not fixed: the hit effects are doubled the same way
-    (predicted `zp_RingExplosion` / `zp_ShockExplo` without rotation next to the server's copies).
+    data changes (`BEAM`) and what the fix did (`BEAMFIX`, `RINGFIX`). Other players' beams were never affected. **Clips
+    rendered before this fix keep the old beam: re-render them.**
+    - **The recorder's own combo ring** (`UT_ComboRing`) has the same fault with zero-ping mods: no rotation in the demo,
+      so it always lies on the same map axis. It looks right when the player happens to look along that axis and is a thin
+      upright sliver when he looks across it. `DDWatcher.RingFix` turns it to the recorder's view, as
+      `ShockProj.SuperExplosion` does. Judge combos by the ring, not only by the beam.
+    - **Where it runs:** `DDLate`, an actor in the ENTRY level, which the game updates after the played level and before
+      the picture is drawn. A frame-locked recorder reads the demo inside the level's update, after `DDWatcher.Tick`; a fix
+      in `Tick` is one picture late there. A fix put into `Console.PreRender` had no effect (the event did not run).
+    - Not fixed: the small hit rings (`UT_RingExplosion5`, the mods' `RingExplosion1`) often have no rotation either.
     How it was found: `ucc batchexport` cannot read the cached mod package, but the function bytecode is short enough
     to read by hand from the export table (`tools/ut_mesh.py` `Package`).
 

@@ -43,6 +43,24 @@ function DDLog(string Tag, string Text)
 	Log("DD|" $ Tag $ "|" $ DemoTimeStr() $ "|" $ Text, 'DemoDirector');
 }
 
+// The one DDLate in the entry level (it outlives every map and demo).
+function EnsureLate()
+{
+	local LevelInfo Entry;
+	local DDLate L;
+	Entry = Viewport.Actor.GetEntryLevel();
+	if (Entry == None)
+		return;
+	foreach Entry.AllActors(class'DDLate', L)
+	{
+		L.Con = self;
+		return;
+	}
+	L = Entry.Spawn(class'DDLate');
+	if (L != None)
+		L.Con = self;
+}
+
 function EnsureWatcher()
 {
 	if (Viewport == None || Viewport.Actor == None)
@@ -52,6 +70,7 @@ function EnsureWatcher()
 	if (DemoPlaybackSpec(Viewport.Actor) == None)
 		return;
 	Watcher = Viewport.Actor.Spawn(class'DDWatcher');
+	EnsureLate();
 	if (Watcher != None)
 	{
 		Watcher.Con = self;

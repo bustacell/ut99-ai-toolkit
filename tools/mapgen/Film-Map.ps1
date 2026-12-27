@@ -27,13 +27,18 @@
   Record the game's sound too (what the speakers play, loop_rec.py; needs pip install soundcard). Every sound the
   computer plays lands in the take: mute notifications. The map's music stays off (it would jump at every cut of a
   reel) unless -Music is given. -Volume is the game's sound volume for the take (0 to 255).
+.PARAMETER Stage
+  Record the staged scene in System\DDStagePath.ini instead of a bot match. Set by stage.py, see docs\STAGE.md.
+.PARAMETER LowDetail
+  With -Stage: the game's low detail setting (some maps have a second sky for it).
 .PARAMETER KeepRaw
   Keep the raw recording too. It is always kept when something went wrong with the take.
 #>
 param([Parameter(Mandatory)][string]$Map, [int]$Seconds = 120, [ValidateRange(2, 16)][int]$Bots = 6,
       [ValidateRange(0, 7)][int]$Skill = 6, [ValidateRange(0, 1)][double]$Pov = 0.45, [string]$Game, [string]$Mutators,
       [int]$Width = 1600, [int]$Height = 900, [int]$Fps = 60, [ValidateRange(0.1, 1)][double]$Speed = 1,
-      [switch]$Sound, [switch]$Music, [ValidateRange(0, 255)][int]$Volume = 128, [switch]$KeepRaw)
+      [switch]$Sound, [switch]$Music, [ValidateRange(0, 255)][int]$Volume = 128, [switch]$KeepRaw,
+      [switch]$Stage, [switch]$LowDetail)
 $ErrorActionPreference = 'Stop'
 $inv = [Globalization.CultureInfo]::InvariantCulture
 Import-Module (Join-Path $PSScriptRoot '..\UTDirector.psm1') -Force
@@ -41,7 +46,8 @@ Import-Module (Join-Path $PSScriptRoot '..\UTDirector.psm1') -Force
 $sys = Join-Path $DDUT 'System'
 $Map = $Map -replace '\.unr$', ''
 if (-not (Test-Path -LiteralPath (Join-Path $DDUT "Maps\$Map.unr"))) { throw "no such map: $(Join-Path $DDUT "Maps\$Map.unr")" }
-if (-not (Test-Path -LiteralPath (Join-Path $sys 'DDFilm.u'))) { throw 'DDFilm.u missing: run tools\Build-DDFilm.ps1 (UT closed)' }
+$pkg = if ($Stage) { 'DDStage' } else { 'DDFilm' }
+if (-not (Test-Path -LiteralPath (Join-Path $sys "$pkg.u"))) { throw "$pkg.u missing: run tools\Build-$pkg.ps1 (UT closed)" }
 if (-not $Game) {
     $Game = switch -Regex ($Map) {
         '^CTF-' { 'Botpack.CTFGame' } '^DOM-' { 'Botpack.Domination' } '^DM-' { 'Botpack.DeathMatchPlus' }
@@ -69,15 +75,17 @@ function Copy-Ini([string]$From, [string]$To, [hashtable]$Set) {
     [IO.File]::WriteAllLines($To, $out, [Text.Encoding]::Latin1)
 }
 $vol = @{ SoundVolume = "$Volume"; MusicVolume = $(if ($Music) { "$Volume" } else { '0' }) }
+$d3d = @{ FPSLimit = "$(2 * $Fps)"; UseVSync = 'False' }   # twice the recorder's rate: even motion
+if ($Stage) { $d3d.HighDetailActors = "$(-not $LowDetail)" }
 $win = @{ WindowedViewportX = "$Width"; WindowedViewportY = "$Height"; StartupFullscreen = 'False' }
 Copy-Ini (Join-Path $sys 'UnrealTournament.ini') (Join-Path $sys 'DDFilm.ini') @{
-    '[Engine.Engine]' = @{ Console = 'DDFilm.DDFilmConsole' }
+    '[Engine.Engine]' = @{ Console = "$pkg.${pkg}Console" }
     '[WinDrv.WindowsClient]' = $win; '[SDLDrv.SDLClient]' = $win
     '[ALAudio.ALAudioSubsystem]' = $vol; '[Galaxy.GalaxyAudioSubsystem]' = $vol
     # no bots and no limits from the ini: the mutator adds the bots; GameSpeed may hold a demo scan's saved fast-forward
     '[Botpack.DeathMatchPlus]' = @{ MinPlayers = '0'; InitialBots = '0'; FragLimit = '0'; TimeLimit = '0'; GameSpeed = '1.000000'; bTournament = 'False' }
     '[Botpack.TeamGamePlus]' = @{ GoalTeamScore = '0.000000' }
-    '[D3D11Drv.D3D11RenderDevice]' = @{ FPSLimit = "$(2 * $Fps)"; UseVSync = 'False' }   # twice the recorder's rate: even motion
+    '[D3D11Drv.D3D11RenderDevice]' = $d3d
 }
 Copy-Item -Force -LiteralPath (Join-Path $sys 'User.ini') (Join-Path $sys 'DDFilmUser.ini')
 $log = Join-Path $sys 'DDFilm.log'
@@ -92,7 +100,8 @@ $mkv = Join-Path $dest "take-$stamp.mkv"   # recorded as MKV (survives a hard st
 $url = "${Map}?Game=${Game}?OverrideClass=DDFilm.DDFilmSpectator?Mutator=DDFilm.DDFilmMut$(if ($Mutators) { ",$Mutators" })" +
        "?FilmTime=${Seconds}?FilmBots=${Bots}?FilmSkill=${Skill}?FilmPov=$($Pov.ToString($inv))" +
        "?FilmSpeed=$($Speed.ToString($inv))?FilmSettle=$((8 * $Speed).ToString($inv))?FragLimit=0?TimeLimit=0?GoalTeamScore=0"
-Write-Host "Starting UT99: $Bots bots on $Map, about $([int]($Seconds / $Speed) + 20) s (its window takes the screen, it quits by itself)..."
+if ($Stage) { $url = "${Map}?Game=${Game}?SpectatorOnly=1?MinPlayers=0"; $Speed = 1 }
+Write-Host "Starting UT99: $(if ($Stage) { 'staged scene' } else { "$Bots bots" }) on $Map, about $([int]($Seconds / $Speed) + 20) s (its window takes the screen, it quits by itself)..."
 Enter-DDJob
 Clear-UTRunningMarker   # a leftover System\Running.ini opens the "Recovery Mode" wizard instead of the match
 $gameArgs = @("`"$url`"", 'ini=DDFilm.ini', 'userini=DDFilmUser.ini', 'log=DDFilm.log', '-FORCELOGFLUSH')
@@ -123,7 +132,7 @@ try {
         if ($p.HasExited) { throw 'UT closed during startup (see System\DDFilm.log)' }
         if ((Get-Date) -gt $deadline) { throw 'the match did not start within a minute (see System\DDFilm.log)' }
         if ($p.MainWindowTitle -like '*Recovery Mode*') { [void](Invoke-UTRecoveryDialog $p) }
-        elseif ($p.MainWindowHandle -ne 0 -and (Read-FilmLog) -match 'ForgeFilm: \d+ bots') { $h = $p.MainWindowHandle; break }
+        elseif ($p.MainWindowHandle -ne 0 -and (Read-FilmLog) -match 'ForgeFilm: \d+ bots|ForgeStage ready') { $h = $p.MainWindowHandle; break }
         Start-Sleep -Milliseconds 200
     }
     $wr = New-Object DDFilm.Win+RECT
@@ -167,7 +176,7 @@ try {
     if (-not $p.WaitForExit(10000)) { Stop-Process -Id $p.Id -Force }
     # the log belongs to the take even when the video needs work
     $text = Read-FilmLog
-    $cuts = @($text -split "`r?`n" | Where-Object { $_ -match 'ForgeFilm' })
+    $cuts = @($text -split "`r?`n" | Where-Object { $_ -match 'Forge(Film|Stage)' })
     $cuts | Set-Content -Encoding UTF8 -LiteralPath ([IO.Path]::ChangeExtension($mp4, '.cuts.txt'))
     Exit-DDJob
 }
@@ -183,6 +192,22 @@ catch { throw "take not finished: $_. The raw recording is kept: $mkv" }
 $dur = [double]::Parse((ffprobe -v error -show_entries format=duration -of csv=p=0 $mp4), $inv)
 if ($trouble.Count) { Write-Warning "check this take; its raw recording is kept: $mkv" }
 elseif ($recWall - $dur -gt 4) { Write-Warning ('the video is {0:N1} s shorter than the recording time: check this take' -f ($recWall - $dur)) }
+if ($Sound) {
+    $vd = & ffmpeg -hide_banner -nostdin -i $mp4 -vn -af volumedetect -f null - 2>&1 | Out-String
+    if ($vd -match 'max_volume: (-?[\d.]+|-inf) dB' -and ($Matches[1] -eq '-inf' -or [double]::Parse($Matches[1], $inv) -lt -60)) {
+        Write-Warning 'the take is SILENT: only the default output device is recorded. Is the game playing on another device, or is the sound muted?'
+    }
+}
+if (-not $Stage) {
+    # now and then the screen capture delivers only a few pictures a second and nothing reports it (stage.py checks its own)
+    $look = [Math]::Min(30, $dur)
+    $md = & ffmpeg -hide_banner -nostdin -i $mp4 -t $look.ToString($inv) -vf mpdecimate -an -f null - 2>&1 | Out-String
+    $new = [regex]::Matches($md, 'frame=\s*(\d+)')
+    if ($new.Count -and [int]$new[$new.Count - 1].Groups[1].Value -lt 0.85 * $look * $Fps) {
+        Write-Warning ("the take is CHOPPY: only {0} new pictures in its first {1:N0} s. Record it again; if that does not help, the PC is too slow: try -Speed 0.5" -f $new[$new.Count - 1].Groups[1].Value, $look)
+    }
+}
+if ($Stage) { "video {0:N1} s, staged scene -> {1}" -f $dur, $mp4; return }
 $n = @($cuts | Where-Object { $_ -match 'ForgeFilm cut ' }).Count
 $kills = @($cuts | Where-Object { $_ -match 'ForgeFilm kill ' }).Count
 $seen = @($cuts | Where-Object { $_ -match 'ForgeFilm kill \S+ (killer|victim) ' }).Count

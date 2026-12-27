@@ -75,6 +75,7 @@ var int BeamLogPos;
 
 // ZeroPing beam fix (on by default, "ddbeamfix 0" turns it off), see BeamFix()
 var bool bBeamFix;
+var float LastAimed;               // when a stray beam was last repaired (BeamFix)
 
 // gore filter
 var bool bNoGore;
@@ -576,8 +577,10 @@ function string VF(vector X)
 //    segment along the world X axis, wherever the player aimed;
 //  * the server's copy (Owner = shooter, bOwnerNoSee) has the right data, but zp_ShockBeam.Timer does not continue the
 //    chain while the owner is the autonomous proxy (= the recorder in his own demo), and uDemo hides it in first person.
-// Fix: hide the stray, and take the server's copy away from its owner before its first Timer, so the mod's own code
-// draws the whole beam and no view hides it. Must run after ActorPass (SHOT lines need the owner).
+// Some servers (LCWeapons) do not send the recorder his own beam at all: then the stray is all there is.
+// Fix: aim the stray along the recorder's view (AimStray) and drop the server's copy of the same shot. A server's copy
+// without a stray is taken away from its owner before its first Timer, so the mod's own code draws the whole beam and
+// no view hides it. Must run after ActorPass (SHOT lines need the owner).
 function bool BeamOfRecorder(Actor A)
 {
 	return A.bOwnerNoSee && Pawn(A.Owner) != None && A.Owner.Role == ROLE_AutonomousProxy;
@@ -596,40 +599,158 @@ function HideStray(Actor A)
 	BeamFixLog("hide", A);
 }
 
-function BeamFix()
+// Where the recorder's shot went: along his recorded view to the first thing a shot hits, or to a shock ball close to
+// that line, or to the explosion of one (the ball is often gone in the frame the beam arrives).
+function bool RecorderAim(out vector HitLoc)
+{
+	local PlayerPawn P;
+	local Projectile Ball;
+	local UT_ComboRing Ring;
+	local Actor A;
+	local vector Eye, Dir, N, HL;
+	local float Best;
+	if (Spec() == None)
+		return false;
+	P = Spec().PlayerLinked;
+	if (P == None || P.Health <= 0)
+		return false;
+	Eye = P.Location + vect(0,0,1) * P.EyeHeight;
+	Dir = vector(P.ViewRotation);
+	HitLoc = Eye + 10000 * Dir;
+	foreach P.TraceActors(class'Actor', A, HL, N, HitLoc, Eye)
+		if (A != P && (A == Level || A.bProjTarget || (A.bBlockActors && A.bBlockPlayers)))
+		{
+			HitLoc = HL;
+			break;
+		}
+	Best = VSize(HitLoc - Eye) + 60;
+	foreach AllActors(class'Projectile', Ball)
+		if (!Ball.bHidden && (Ball.IsA('ShockProj') || InStr(Caps(string(Ball.Class.Name)), "SHOCK") >= 0))
+			NearAim(Ball, Eye, Dir, Best, HitLoc);
+	foreach AllActors(class'UT_ComboRing', Ring)     // the ball he just hit: only its explosion is left
+		if (Ring.LifeSpan > Ring.Default.LifeSpan - 0.06)
+			NearAim(Ring, Eye, Dir, Best, HitLoc);
+	return true;
+}
+
+function NearAim(Actor A, vector Eye, vector Dir, out float Best, out vector HitLoc)
+{
+	local float Along;
+	Along = (A.Location - Eye) dot Dir;
+	if (Along > 40 && Along < Best && VSize(A.Location - Eye - Along * Dir) < 60)
+	{
+		Best = Along;
+		HitLoc = A.Location;
+	}
+}
+
+// The stray has the right start and moment, only no direction: give it the one it had on the recorder's screen, before
+// its first Timer, so the mod's own code draws the whole chain. Same numbers as ShockRifle.SpawnEffect.
+function bool AimStray(Actor A, out vector Move, out int Puffs)
+{
+	local vector D, HitLoc;
+	local rotator R;
+	local int N;
+	if (Spec() == None || Spec().bSeeking || !RecorderAim(HitLoc))
+		return false;
+	D = HitLoc - A.Location;
+	N = VSize(D) / 135.0;
+	if (N < 1)
+		return false;
+	R = rotator(D);
+	R.Roll = A.Rotation.Roll;
+	A.SetRotation(R);
+	Move = D / N;
+	Puffs = N - 1;
+	LastAimed = Level.TimeSeconds;
+	if (bBeamLog)
+		Con.DDLog("BEAMFIX", "aim=" $ A.Name $ "|loc=" $ V(A.Location) $ "|to=" $ V(HitLoc) $ "|rot=" $ (R.Pitch & 65535) $ "," $ (R.Yaw & 65535)
+			$ "|puffs=" $ Puffs);
+	return true;
+}
+
+// The strays, called from DDLate: after the level's update (also after a frame-locked recorder's own demo step) and
+// before the frame is drawn.
+function StrayFix()
 {
 	local ShockBeam B;
 	local SuperShockBeam SB;
 	foreach AllActors(class'ShockBeam', B)
+		if (B.Role != ROLE_Authority && B.Owner == None && !B.bHidden && B.NumPuffs == 0 && B.MoveAmount == vect(0,0,0)
+			&& B.Rotation.Pitch == 0 && B.Rotation.Yaw == 0 && !AimStray(B, B.MoveAmount, B.NumPuffs))
+			HideStray(B);
+	foreach AllActors(class'SuperShockBeam', SB)
+		if (SB.Role != ROLE_Authority && SB.Owner == None && !SB.bHidden && SB.NumPuffs == 0 && SB.MoveAmount == vect(0,0,0)
+			&& SB.Rotation.Pitch == 0 && SB.Rotation.Yaw == 0 && !AimStray(SB, SB.MoveAmount, SB.NumPuffs))
+			HideStray(SB);
+}
+
+// The recorder's own combo ring has the same fault as his beam: drawn first by his own client, so it is in the demo
+// with its place only and lies along the world X axis (seen edge-on). ShockProj.SuperExplosion turns it to the
+// shooter's view: do the same, for the ring and the second one it spawned.
+function RingFix()
+{
+	local UT_ComboRing Ring;
+	local PlayerPawn P;
+	local rotator R;
+	if (Spec() == None || Spec().bSeeking || Spec().PlayerLinked == None)
+		return;
+	P = Spec().PlayerLinked;
+	R = P.ViewRotation;
+	if ((R.Pitch & 65535) == 0 && (R.Yaw & 65535) == 0)
+		return;
+	foreach AllActors(class'UT_ComboRing', Ring)
 	{
-		if (B.Role == ROLE_Authority)        // chain segments spawned on this machine
+		if (Ring.Role == ROLE_Authority || Ring.Rotation.Pitch != 0 || Ring.Rotation.Yaw != 0)
 			continue;
-		if (B.Owner == None)
+		Ring.SetRotation(R);
+		if (bBeamLog)
+			Con.DDLog("RINGFIX", "ring=" $ Ring.Name $ "|loc=" $ V(Ring.Location) $ "|rot=" $ (R.Pitch & 65535) $ "," $ (R.Yaw & 65535));
+	}
+	foreach AllActors(class'UT_ComboRing', Ring)      // UT_RingExplosion4: takes its owner's direction, a frame late
+		if (Ring.Role == ROLE_Authority && UT_ComboRing(Ring.Owner) != None && Ring.Rotation != Ring.Owner.Rotation)
+			Ring.SetRotation(Ring.Owner.Rotation);
+}
+
+// The server's copies. One that follows a repaired stray is the same shot a ping later: hidden, chain cut.
+function BeamFix()
+{
+	local ShockBeam B;
+	local SuperShockBeam SB;
+	local bool bSame;
+	bSame = Level.TimeSeconds - LastAimed < 0.4 && Level.TimeSeconds >= LastAimed;
+	foreach AllActors(class'ShockBeam', B)
+		if (B.Role != ROLE_Authority && B.Owner != None && !B.bHidden && BeamOfRecorder(B))
 		{
-			if (!B.bHidden && B.NumPuffs == 0 && B.MoveAmount == vect(0,0,0) && B.Rotation.Pitch == 0 && B.Rotation.Yaw == 0)
+			if (bSame)
+			{
+				B.NumPuffs = 0;
 				HideStray(B);
+				LastAimed = -100;
+				bSame = false;
+			}
+			else
+			{
+				BeamFixLog("free", B);
+				B.SetOwner(None);
+			}
 		}
-		else if (BeamOfRecorder(B))
-		{
-			BeamFixLog("free", B);
-			B.SetOwner(None);
-		}
-	}
 	foreach AllActors(class'SuperShockBeam', SB)   // instagib
-	{
-		if (SB.Role == ROLE_Authority)
-			continue;
-		if (SB.Owner == None)
+		if (SB.Role != ROLE_Authority && SB.Owner != None && !SB.bHidden && BeamOfRecorder(SB))
 		{
-			if (!SB.bHidden && SB.NumPuffs == 0 && SB.MoveAmount == vect(0,0,0) && SB.Rotation.Pitch == 0 && SB.Rotation.Yaw == 0)
+			if (bSame)
+			{
+				SB.NumPuffs = 0;
 				HideStray(SB);
+				LastAimed = -100;
+				bSame = false;
+			}
+			else
+			{
+				BeamFixLog("free", SB);
+				SB.SetOwner(None);
+			}
 		}
-		else if (BeamOfRecorder(SB))
-		{
-			BeamFixLog("free", SB);
-			SB.SetOwner(None);
-		}
-	}
 }
 
 // Ghost flags: in demo playback a flag can stay attached to its last carrier after its updates stop (it left the
@@ -1242,6 +1363,7 @@ defaultproperties
 	ReportInterval=0.5
 	PosInterval=0.25
 	bBeamFix=True
+	LastAimed=-100
 	bFlagFix=True
 	RemoteRole=ROLE_None
 	bAlwaysTick=True

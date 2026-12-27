@@ -436,6 +436,16 @@ Needs FFmpeg 8 or newer and `pip install opencv-python numpy`; `-Sound` (game so
 Your own `UnrealTournament.ini` and `User.ini` are not changed. Shot types and traps:
 [.claude/skills/bot-film/SKILL.md](.claude/skills/bot-film/SKILL.md).
 
+### Staged scenes
+
+The shot no match gives you: figures placed on any map with weapon and pose, turning on cue, a planned camera with cuts,
+and a sky that can stop. You describe the scene in a small JSON file (or ask the agent to), the real game plays it.
+```powershell
+.\tools\Build-DDStage.ps1                                                   # once, UT closed: adds DDStage.u to System
+python tools\mapgen\stage.py docs\examples\stage-face.json take.mp4         # films the example (UT owns the screen, quits itself)
+```
+The scene file, and what makes staged figures look alive: [docs/STAGE.md](docs/STAGE.md).
+
 ## Checks before a long job, and tests
 
 - `.\tools\Test-Toolkit.ps1 [-Plan <plan.json>]` is a read-only preflight: config, game and helper packages, demo

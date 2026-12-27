@@ -123,6 +123,9 @@ viewer who knew neither the game nor the word "demo" could not follow it, and it
 - **Check free disk space before the final concat.** It needs room for the master and its temporary video at the
   same time. A full drive left a broken partial file, which has to be deleted before the rerun.
 - `gfx.to_u8` works in place. A frame that went through `fx.out()` must not be reused as a backdrop.
+- **Many looped picture overlays can hang ffmpeg.** 23 captions as `-loop 1` inputs with `-itsoffset` stood still for half
+  an hour without an error. Draw the captions onto the frames in Python and pipe the frames to one ffmpeg.
+- Check spoken lines with the speech recogniser in ONE process. Parallel copies block each other and take longer.
 - Measure the monitor rectangle of a thumbnail on a scaled crop with a ruler. Guessing it made the zoom land off
   the band.
 - `check_text.py ocr` scales frames to 1920x1080. Without it, a 4K file was read with the wrong frame size.
