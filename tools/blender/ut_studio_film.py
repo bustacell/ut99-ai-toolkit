@@ -7,6 +7,7 @@ r"""Renders a whole UT Studio film in pieces: stop it, start it again, or let se
   python tools\blender\ut_studio_film.py FILM.py sound MIX.wav                      its sound: see ut_studio_sound.py
   python tools\blender\ut_studio_film.py FILM.py join FOLDER OUT.mp4 --audio MIX.wav
   options: --shots rocket beam (only these)   --samples 16   work: --again (render these --shots once more)
+                                                                    --black (don't stop at a black picture)
                                                                     text after -- goes to the film (sys.argv)
 
 FILM.py is a Python file with the list SHOTS (example: docs/examples/ut-studio/arena.py):
@@ -96,7 +97,7 @@ class Film:
             if name not in self.shots:
                 raise SystemExit(f'FILM: no shot {name}, there are: {", ".join(self.shots)}')
         self.only = [n for n in self.shots if not only or n in only]
-        self.built = None, None, None
+        self.built, self.black = (None, None, None), False                                    # black: may be
 
     def pictures(self, name):
         return round(self.shots[name][0] * self.fps)
@@ -180,7 +181,12 @@ def pictures(film, piece, left=0):
     alone can take minutes, and nothing else shows that something is going on"""
     name, first, end = piece
     for i in range(first, end):
-        yield film.picture(name, i / film.fps)
+        img = film.picture(name, i / film.fps)
+        if not film.black and film.built[1].dim > 0.3 and img[::4, ::4].max() < 3:
+            raise SystemExit(f'FILM: picture {i} of {name} ({i / film.fps:.2f} s) is black, though it is not faded out. '
+                             'Usually the graphics driver has given up: start the same command again. If it is meant to '
+                             'be black: --black')
+        yield img
         if i == first:
             start = time.time()                          # the set is built now
         elif i == first + 10 and left:
@@ -281,6 +287,7 @@ def main():
             p.add_argument('--at', nargs='+', metavar='SHOT:SECOND,SECOND')
         if job == 'work':
             p.add_argument('--again', action='store_true', help='render the shots named with --shots once more')
+            p.add_argument('--black', action='store_true', help='pictures may be black without a fade')
         if job == 'join':
             p.add_argument('--audio')
     a = ap.parse_args(own)
@@ -309,6 +316,7 @@ def main():
                 ap.error('--again needs --shots')
             if os.path.isdir(a.folder):
                 forget(film, a.folder)
+        film.black = a.black
         left = work(film, a.folder)
         print(f'{left} pieces are still with other processes' if left else 'OK all pieces are there')
     return 0

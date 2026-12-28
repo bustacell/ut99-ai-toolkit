@@ -27,6 +27,8 @@ reason to pick it for a film that lives from its light. Decide by what the pictu
 - **What UT Studio can't do:** light doesn't bounce; more than 8 lamps at a time; exact mirrors (armour reflects the room
   coarsely); glass and water; shadows of smoke; lifts, doors, trees and other things that stand in a map; the painted sky
   of a map. If the idea needs one of these, use Blender.
+- **A map seen from outside or cut open** (how it is built, what lies behind a wall, where a fall ends): the X-ray renderer,
+  `docs/XRAY.md`. It is fast, uses the map's own light, and shows no players or decoration.
 - If the user names a renderer, use that one. If both fit, say in one sentence which one you take and why.
 - For a big film where it is unclear, render the same key picture with both and let the user choose before the long render.
 - If Blender is the right one but isn't installed, say so and offer the setup; don't switch to the fast one silently.

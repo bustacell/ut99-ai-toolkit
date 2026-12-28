@@ -17,6 +17,7 @@ the top of the [Blender studio skill](../.claude/skills/blender-studio/SKILL.md)
 | Thumbnails, cut-outs, turntables, whole scenes | `tools/blender/ut_studio.py` |
 | A map as the set, with its own lamps | `tools/blender/ut_studio_map.py` |
 | Smoke, fire, beams, explosions | `tools/blender/ut_studio_fx.py` |
+| Weapons with real openings in their barrels | `tools/blender/ut_studio_guns.py` |
 | Contact sheets; a whole film in pieces, with several processes | `tools/blender/ut_studio_film.py` |
 | The sound of that film, written beside its shots | `tools/blender/ut_studio_sound.py` |
 | Titles and fades | `tools/blender/ut_studio_title.py` |
@@ -26,7 +27,7 @@ the top of the [Blender studio skill](../.claude/skills/blender-studio/SKILL.md)
 | Does every hit sound when it is seen? | `tools/av_sync.py` |
 | A copy that fits a size limit (chat, mail) | `tools/fit_size.py` |
 
-Needed: Python with `numpy opencv-python-headless pillow moderngl`, FFmpeg, and on Linux OpenGL in software
+Needed: Python with `numpy opencv-python-headless pillow moderngl shapely` (shapely: open barrels), FFmpeg, and on Linux OpenGL in software
 (`apt install libegl1 libgl1-mesa-dri`). Game files come from the user's own copy, never from the internet: a player
 model needs `System/Botpack.u` (mesh, weapons) and the skin package of its mesh (`Textures/SoldierSkins.utx`,
 `BossSkins.utx`, ...). Monsters and animals carry their skins in `UnrealShare.u` and `UnrealI.u`.
@@ -117,6 +118,11 @@ Facts that cost time:
   the key colour (often magenta) bleeds into the rim unless the holes are filled with the nearest colour first.
 - **Weapons in the hand** are the meshes named `...Hand` (`ASMD2hand`, `EightHand`, `FlakHand`); `hold()` puts them on
   the triangle in the figure's hand. Most fit as they are; `PulseGun3rd` is far too big: `hold(gun).place = move(size=0.4)`.
+- **Barrels are closed in the game's models:** a flat plate with the holes painted on, which shines like a lid. Load weapons
+  with `gun(BOTPACK, 'FlakHand')` from `ut_studio_guns.py`: it cuts the holes open and puts dark tubes behind them. It knows
+  the eight weapons of `Botpack.u` that have a barrel; `--weapon` and `--hard` use it too. Needs `shapely` 2.1. See them
+  all: `ut_studio_guns.py OUT.jpg` (`--closed` for the originals). For another weapon: `opened(model, [(y, z, a, b)])`. Look
+  into a new hole from both sides: a tube wider than the weapon behind the plate lets its outer walls show through.
 - **Footsteps.** The game marks in its animations when a foot lands: in `RunLgFr` at frames 2.5 and 7.5 of 10.
   `Model.landings('RunLgFr', 17, seconds)` gives the moments, `steps()` puts a sound on each (section 8). UT's own
   players walk without a sound, so their walks have no marks. All five models land at about 5 and 12.5 of 15:
@@ -132,6 +138,10 @@ If you change the renderer (moderngl):
   comes first in the package is found.
 - Smoke takes 8 points along the way in every exposure. With 4, fire and thin trails are up to 21 of 255 levels off, and
   more exposures don't repair it: each works out for itself how much it hides.
+- A graphics driver allows a job some 2 seconds. In 4K, a dozen large clouds in one picture took longer: the driver gave up
+  without an error, and every later picture of that process was black. Above 1080p each effect is now a job of its own
+  (`gl.finish()`), every picture ends with a test that the driver still draws, and `work` stops at a black picture that is
+  not faded out (`--black` if you want one).
 - Judge smoke with several seeds. A lump that reaches the limit of its cloud is cut off along a hard circle, and lumps
   made on a grid have straight edges. Some clouds show neither.
 - Effects are drawn by distance, one after the other. Fire inside smoke needs the same middle, or the two change places
@@ -334,6 +344,8 @@ a package):
 | You see | Cause and fix |
 |---|---|
 | The whole shot is black | The exposure or a fade is at 0, or the camera looks past the map: `ut_studio_map.py MAP OUT.png --eye ... --at ...` |
+| Black from one picture to the next, or `the graphics driver has given up` | The driver dropped a job that took too long (section 3): start `work` again; at the same place again: fewer `--samples`, less smoke near the camera |
+| A weapon looks as if its barrel had a lid | Load it with `gun()` (section 3) |
 | Walls are missing, other rooms show through | The camera stands inside a wall or outside the map (the render says so): `is_open`, `first_wall` |
 | A map is too dark or too bright | `MapSet(..., power=)`; light a figure with your own lamps, not with `power` |
 | Parts of a map are plain grey | Fire textures and a few waters, or a texture package that isn't installed: the tool names them |

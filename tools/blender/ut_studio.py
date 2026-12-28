@@ -4,16 +4,17 @@ r"""UT Studio: pictures and short clips of UT99 models without Blender and witho
   python tools\blender\ut_studio.py X:\UT\System\UnrealShare.u NaliCow OUT.png --pose Breath:3 --turn 35
   python tools\blender\ut_studio.py X:\UT\System\Botpack.u Soldier OUT.mp4 --pose Taunt1 --spin --seconds 4
          --skin 0=X:\UT\Textures\Soldierskins.utx:Blkt1 --skin 1=...:Blkt2 --weapon X:\UT\System\Botpack.u:ASMD2hand
-  options: --size 1920x1080  --samples 64  --fps 60  --tilt 12  --zoom 1.2  --hard (keep the edges: weapons, boxes)
+  options: --size 1920x1080  --samples 64  --fps 60  --tilt 12  --zoom 1.2  --hard (keep the edges: weapons, boxes;
+           the barrels of the weapons are open, ut_studio_guns.py)
            --alpha (cut-out for a thumbnail, .png)  --back 203040
 
 For thumbnails, title props, turntables and short films in a cloud session or on a small computer. OpenGL runs in
 software there (Mesa llvmpipe). One figure on four cores of a 2.1 GHz Xeon: a 1080p picture in 4 seconds with start-up,
 a 4K picture in 9, a 1080p clip at 0.8 seconds a frame. With it belong ut_studio_map.py (a map as the set),
 ut_studio_fx.py (smoke, fire, beams, explosions), ut_studio_film.py (whole films in pieces), ut_studio_sound.py (their
-sound) and ut_studio_title.py (titles and fades). Blender stays the tool for showpieces that live from their light,
-crowds and everything that needs its editor: light doesn't bounce here, at most 8 lamps cast shadows and reflections are
-coarse. Which one when: .claude/skills/blender-studio/SKILL.md.
+sound), ut_studio_title.py (titles and fades) and ut_studio_guns.py (weapons with open barrels). Blender stays the tool
+for showpieces that live from their light, crowds and everything that needs its editor: light doesn't bounce here, at
+most 8 lamps cast shadows and reflections are coarse. Which one when: .claude/skills/blender-studio/SKILL.md.
 
 How the picture is made: the scene is drawn many times (--samples), every time with the camera shifted by a part of a
 pixel, the sun moved inside its disc, another direction of the sky as a second light, another point of the lens and
@@ -737,6 +738,7 @@ class Stage:
         self.soft = gl.texture((max(width // 4, 1), max(height // 4, 1)), 4, dtype='f2')
         self.soft_target = gl.framebuffer([self.soft])
         self.out = gl.framebuffer([gl.renderbuffer((width, height), 4)])
+        self.test = gl.framebuffer([gl.renderbuffer((1, 1), 4)])
         self.sum.repeat_x = self.sum.repeat_y = self.soft.repeat_x = self.soft.repeat_y = False
         self.screen = {p: gl.vertex_array(p, []) for p in (self.backdrop, self.glow, self.finish, self.adding)}
         plain = np.array([[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]], 'f4')
@@ -1090,6 +1092,12 @@ class Stage:
         self.write(colour=True, depth=False)
         put(self.surface, Floor=0, Bump=1.0)
 
+    def alive(self):
+        """Does the driver still draw? After it has dropped a job that took too long, it gives black and no error"""
+        self.test.use()
+        self.test.clear(0.2, 0.4, 0.6, 1.0)
+        return self.test.read(components=3) == bytes((51, 102, 153))
+
     def develop(self, alpha):
         """Mean of the exposures, glow, film curve -> 8 bit"""
         gl, mg = self.gl, self.mg
@@ -1108,6 +1116,9 @@ class Stage:
         self.screen[self.finish].render(mg.TRIANGLES, 3)
         c = 4 if alpha else 3
         raw = np.frombuffer(self.out.read(components=c, alignment=1), np.uint8)
+        if not self.alive():
+            raise SystemExit('STUDIO: the graphics driver has given up, from here on every picture would be black. Start '
+                             'again; if it happens at the same place, use fewer --samples or less smoke near the camera')
         return raw.reshape(self.size[1], self.size[0], c)[::-1]
 
 
@@ -1211,12 +1222,12 @@ def main():
     stage = Stage(w, h, a.samples or (16 if moving else 64), 1024 if moving else 2048)
     if a.back:
         stage.back = colour(a.back)
-    edges = dict(round=1, crease=38)
+    from ut_studio_guns import gun
     skins = {int(s.split('=', 1)[0]): s.split('=', 1)[1] for s in a.skin}
-    model = Model.load(a.package, a.mesh, skins, **(edges if a.hard else {}))
+    model = gun(a.package, a.mesh, skins) if a.hard else Model.load(a.package, a.mesh, skins)
     actor = stage.add(model)
     if a.weapon:
-        actor.hold(Model.load(*split(a.weapon), **edges))
+        actor.hold(gun(*split(a.weapon)))
     sequence, _, first = a.pose.partition(':')
     if sequence:
         actor.pose(sequence, float(first or 0))

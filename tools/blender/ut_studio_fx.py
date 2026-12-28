@@ -21,6 +21,7 @@ import numpy as np
 Effect = collections.namedtuple('Effect', 'kind a b ra rb colour power rough grain age seed heat turns')
 KINDS = SMOKE, FIRE, FLAME, ORB, BEAM, SHELL = range(6)
 STEPS = 8                                                # points per exposure along the way through an effect
+LARGE = 1920 * 1080                                      # pixels; above it every effect is drawn as its own job
 
 BOX = '''#version 330
 in vec3 p; uniform mat4 View, Box; out vec3 P;
@@ -315,5 +316,8 @@ class Painter:
                 Power=float(e.power), Rough=float(e.rough), Grain=float(e.grain), Shift=shift, Heat=float(e.heat),
                 Turns=float(e.turns), Around=around(box[:3, 3]) if around else (0, 0, 0))
             self.box.render(mg.TRIANGLES)
+            if size[0] * size[1] > LARGE:
+                gl.finish()                              # a job of its own: a graphics driver gives up on one that takes
+                                                         # some 2 seconds, and all pictures after that are black
         gl.disable(mg.CULL_FACE)
         gl.cull_face = 'back'

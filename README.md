@@ -88,7 +88,7 @@ pwsh -File X:\UTDD\UTDemoDirector\setup\Setup.ps1 -Player YourNick -PortableRoot
 **Option B: local.** You already have UT99 469 and OBS installed:
 ```powershell
 winget install Microsoft.PowerShell Gyan.FFmpeg Python.Python.3.12 OBSProject.OBSStudio   # whatever is missing
-python -m pip install numpy pillow opencv-python shapely    # opencv: film checks, shapely: only for the map atlas
+python -m pip install numpy pillow opencv-python shapely    # opencv: film checks, shapely: map atlas, open gun barrels
 git clone <repository URL from the green "Code" button> C:\UTDD    # or unzip the latest release ZIP to C:\UTDD
 pwsh -File C:\UTDD\setup\Setup.ps1 -Player YourNick -UTRoot C:\Games\UnrealTournament -DemoDirs C:\Games\UnrealTournament\Demos
 ```
@@ -455,6 +455,10 @@ The scene file, and what makes staged figures look alive: [docs/STAGE.md](docs/S
 - Before a film goes out: `python tools/flash_check.py film.mp4` (does it flash too fast for people with photosensitive
   epilepsy? limits of WCAG 2.2), `python tools/av_sync.py film.mp4` (does every hit sound when it is seen?), and
   `python tools/fit_size.py film.mp4 --mb 30` for a copy that fits the size limit of a chat.
+- `python tools/film_gaps.py film.mp4` lists silence, black and standing pictures nobody planned, and
+  `python tools/subtitles.py script.txt film.srt --audio voice.wav` makes subtitles timed by the spoken words.
+- X-ray: `blender -b --factory-startup -P tools\xray\xray.py -- CTF-Face output\face.mp4` shows a whole map from outside,
+  with its own textures and light, as a still, a slow turn or along a stored camera move (`docs/XRAY.md`).
 - Offline tests (no game, no OBS, synthetic data): `python -m unittest discover -s tests -v` and
   `pwsh -File tests/Test-PowerShell.ps1`. They also run on every pull request (`.github/workflows/tests.yml`).
 

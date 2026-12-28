@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.join(ROOT, 'tools', 'blender'))
 from assetpaths import CFG  # noqa: E402
 from ut_studio import Camera, Lamp, Model, move, unit  # noqa: E402
 from ut_studio_fx import beam, explosion, flame, orb, trail  # noqa: E402
+from ut_studio_guns import gun  # noqa: E402
 from ut_studio_map import MapSet  # noqa: E402
 from ut_studio_sound import Song, Sound  # noqa: E402
 from ut_studio_title import Title  # noqa: E402
@@ -68,17 +69,17 @@ def fighter(stage, weapon):
     xan = stage.add(mesh, move(*ground, turn))
     xan.place[2, 3] -= mesh.low('StillLgFr')
     xan.mirror = True
-    gun = xan.hold(Model.load(BOTPACK, weapon, round=1, crease=38))
-    return arena, xan, gun, ground, ahead, np.cross(UP, ahead)                                # ..., to his left
+    weapon = xan.hold(gun(BOTPACK, weapon))
+    return arena, xan, weapon, ground, ahead, np.cross(UP, ahead)                              # ..., to his left
 
 
 def rocket(stage):
-    arena, xan, gun, ground, ahead, left = fighter(stage, 'EightHand')
+    arena, xan, weapon, ground, ahead, left = fighter(stage, 'EightHand')
     eye = ground - ahead * 135 + left * 62 + 84 * UP
     lights = arena.lamps + [Lamp(ground - ahead * 60 + left * 130 + 120 * UP, (14, 10, 7), 700, 8),
                             Lamp(ground + ahead * 110 - left * 90 + 150 * UP, (3, 4.5, 8), 700, 8)]
     xan.pose('StillLgFr', 0)
-    start, _ = gun.muzzle()
+    start, _ = weapon.muzzle()
     hit, wall = arena.first_wall(start, start + ahead * 750)
     wall = -ahead if wall is None else wall
     fired, flight = 0.5, np.linalg.norm(hit - start) / 900
@@ -123,11 +124,11 @@ def rocket(stage):
 
 
 def shock(stage):
-    arena, xan, gun, ground, ahead, left = fighter(stage, 'ASMD2hand')
+    arena, xan, weapon, ground, ahead, left = fighter(stage, 'ASMD2hand')
     lights = arena.lamps + [Lamp(ground + ahead * 120 - left * 110 + 90 * UP, (13, 9, 6), 700, 8),
                             Lamp(ground - ahead * 90 + left * 80 + 130 * UP, (7, 10, 20), 700, 8)]
     xan.pose('StillLgFr', 0)
-    start, _ = gun.muzzle()
+    start, _ = weapon.muzzle()
     meet = 1.1                                           # the beam meets the core
     stage.sounds = [Sound(0, 'UnrealShare.ASMD.TazerAltFire', -21, at=start),
                     Sound(meet - 0.06, 'UnrealShare.ASMD.TazerFire', -19, at=start),
