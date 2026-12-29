@@ -40,6 +40,9 @@ number it speaks against `facts.json` and stops the build if one changed. If a n
   high-pass 85 Hz, low shelf +1.5 dB, presence +2.2 dB at 3.3 kHz, high shelf -1.5 dB, compressor 2.6:1. After that
   it trims silence, resamples to 48 kHz, normalizes to -16 LUFS and applies a look-ahead limiter at -1.5 dBFS.
   Model files go in `assets\makingof\kokoro\`.
+- **Cut a voice at real silence, not where speech recognition says the word ends.** Those times come too early: cut there plus
+  0.1 s, most lines lost their last sound. Let a line run to the quietest point before the next word, and listen to every
+  start and end. A "chuckle" at a cut can be the rest of a word.
 - Scene length follows the narration. Cutting scenes to a beat grid made the first cut feel rushed and empty.
 
 ## 4. Picture: 4K, footage first

@@ -24,9 +24,15 @@
   0.25: the game runs at a quarter of its speed while it is recorded, so a slow PC misses no picture. The take is slow
   motion; for normal speed: ffmpeg -i take.mp4 -vf "setpts=0.25*PTS,fps=60" -an smooth.mp4
 .PARAMETER Sound
-  Record the game's sound too (what the speakers play, loop_rec.py; needs pip install soundcard). Every sound the
-  computer plays lands in the take: mute notifications. The map's music stays off (it would jump at every cut of a
-  reel) unless -Music is given. -Volume is the game's sound volume for the take (0 to 255).
+  Record the game's sound too. The game writes it into a file itself (OpenAL Soft, part of OldUnreal's 469 patch), so it
+  works with muted speakers and no other program gets into the take; you hear nothing meanwhile. The map's music stays
+  off (it would jump at every cut of a reel) unless -Music is given. -Volume is the game's sound volume for the take (0 to 255).
+.PARAMETER Speakers
+  With -Sound: record what the speakers play instead (loop_rec.py; needs pip install soundcard). Every sound the computer
+  plays lands in the take, and muted speakers give silence. Used by itself when the game does not use ALAudio.
+.PARAMETER Announcer
+  An Announcer.uax to use for this take only, e.g. the original of 1999 when the installed one is modded. The file stays
+  where it is and the game's own is not touched: only the copied ini names its folder. See docs\GAME-SOUND.md.
 .PARAMETER Stage
   Record the staged scene in System\DDStagePath.ini instead of a bot match. Set by stage.py, see docs\STAGE.md.
 .PARAMETER LowDetail
@@ -38,7 +44,7 @@ param([Parameter(Mandatory)][string]$Map, [int]$Seconds = 120, [ValidateRange(2,
       [ValidateRange(0, 7)][int]$Skill = 6, [ValidateRange(0, 1)][double]$Pov = 0.45, [string]$Game, [string]$Mutators,
       [int]$Width = 1600, [int]$Height = 900, [int]$Fps = 60, [ValidateRange(0.1, 1)][double]$Speed = 1,
       [switch]$Sound, [switch]$Music, [ValidateRange(0, 255)][int]$Volume = 128, [switch]$KeepRaw,
-      [switch]$Stage, [switch]$LowDetail)
+      [switch]$Stage, [switch]$LowDetail, [switch]$Speakers, [string]$Announcer)
 $ErrorActionPreference = 'Stop'
 $inv = [Globalization.CultureInfo]::InvariantCulture
 Import-Module (Join-Path $PSScriptRoot '..\UTDirector.psm1') -Force
@@ -56,6 +62,11 @@ if (-not $Game) {
 }
 foreach ($c in 'ffmpeg', 'ffprobe') { if (-not (Get-Command $c -ErrorAction SilentlyContinue)) { throw "$c not found on PATH" } }
 if (-not (& ffmpeg -hide_banner -filters 2>$null | Select-String 'gfxcapture' -Quiet)) { throw 'this ffmpeg has no gfxcapture: version 8 or newer is needed' }
+if ($Announcer) {
+    if (-not (Test-Path -LiteralPath $Announcer -PathType Leaf)) { throw "no such file: $Announcer" }
+    $Announcer = (Resolve-Path -LiteralPath $Announcer).ProviderPath
+    if ((Split-Path -Leaf $Announcer) -ne 'Announcer.uax') { throw 'the announcer file must be called Announcer.uax: the game finds it by its name' }
+}
 if (Get-UTProcess) { throw 'UT is already running: close it first.' }
 
 # the game's own settings, changed in copies only
@@ -87,6 +98,20 @@ Copy-Ini (Join-Path $sys 'UnrealTournament.ini') (Join-Path $sys 'DDFilm.ini') @
     '[Botpack.TeamGamePlus]' = @{ GoalTeamScore = '0.000000' }
     '[D3D11Drv.D3D11RenderDevice]' = $d3d
 }
+$film = Join-Path $sys 'DDFilm.ini'
+if ($Announcer) {
+    # the game takes a package from the first folder that has it
+    $done = $false
+    $lines = foreach ($l in Get-Content -LiteralPath $film -Encoding Latin1) {
+        if (-not $done -and $l -match '^Paths=') { "Paths=$((Split-Path -Parent $Announcer) -replace '\\', '/')/*.uax"; $done = $true }
+        $l
+    }
+    if (-not $done) { throw 'no Paths= line in the ini: the announcer cannot be set' }
+    [IO.File]::WriteAllLines($film, [string[]]$lines, [Text.Encoding]::Latin1)
+}
+# the game can write its sound itself when it plays through ALAudio (OpenAL Soft)
+$own = $Sound -and -not $Speakers -and [bool](Select-String -LiteralPath $film -Pattern '^AudioDevice=ALAudio\.' -Quiet)
+if ($Sound -and -not $own -and -not $Speakers) { Write-Warning 'the game does not use ALAudio: recording what the speakers play instead' }
 Copy-Item -Force -LiteralPath (Join-Path $sys 'User.ini') (Join-Path $sys 'DDFilmUser.ini')
 $log = Join-Path $sys 'DDFilm.log'
 Remove-Item -LiteralPath $log -ErrorAction SilentlyContinue
@@ -106,7 +131,16 @@ Enter-DDJob
 Clear-UTRunningMarker   # a leftover System\Running.ini opens the "Recovery Mode" wizard instead of the match
 $gameArgs = @("`"$url`"", 'ini=DDFilm.ini', 'userini=DDFilmUser.ini', 'log=DDFilm.log', '-FORCELOGFLUSH')
 if (-not $Sound) { $gameArgs += '-nosound' }
-$p = Start-Process -FilePath (Join-Path $sys 'UnrealTournament.exe') -ArgumentList $gameArgs -WorkingDirectory $sys -PassThru
+$alWav = Join-Path $dest "take-$stamp.al.wav"; $alConf = Join-Path $dest "take-$stamp.alsoft.ini"
+$alOld = $env:ALSOFT_DRIVERS, $env:ALSOFT_CONF
+try {
+    if ($own) {
+        Set-Content -LiteralPath $alConf -Encoding utf8NoBOM -Value '[general]', 'drivers = wave', 'channels = stereo', 'sample-type = float32',
+            '[wave]', "file = $($alWav -replace '\\', '/')"
+        $env:ALSOFT_DRIVERS = 'wave'; $env:ALSOFT_CONF = $alConf   # only the game started here sees them
+    }
+    $p = Start-Process -FilePath (Join-Path $sys 'UnrealTournament.exe') -ArgumentList $gameArgs -WorkingDirectory $sys -PassThru
+} finally { $env:ALSOFT_DRIVERS, $env:ALSOFT_CONF = $alOld }
 Register-UTProcess $p
 Add-Type -Namespace DDFilm -Name Win -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool GetClientRect(System.IntPtr h, out RECT r);
@@ -153,7 +187,7 @@ try {
                      "-c:v libx264 -preset superfast -crf 16 -pix_fmt yuv420p `"$mkv`""
     $psi.UseShellExecute = $false
     $psi.RedirectStandardInput = $true
-    if ($Sound) {
+    if ($Sound -and -not $own) {
         $rec = Start-Process -FilePath python -ArgumentList "`"$(Join-Path $PSScriptRoot 'loop_rec.py')`"", "`"$wav`"", "`"$stop`"" -PassThru -WindowStyle Hidden
     }
     $ff = [Diagnostics.Process]::Start($psi)
@@ -173,7 +207,15 @@ try {
         Set-Content -LiteralPath $stop -Value 'stop'
         if ($rec.WaitForExit(60000)) { Remove-Item -LiteralPath $stop } else { Stop-Process -Id $rec.Id -Force; $trouble += 'the sound recorder did not stop' }
     }
-    if (-not $p.WaitForExit(10000)) { Stop-Process -Id $p.Id -Force }
+    if (-not $p.WaitForExit(10000)) { Stop-Process -Id $p.Id -Force; [void]$p.WaitForExit(5000) }
+    if ($own) {
+        if (Test-Path -LiteralPath $alWav) {
+            & python (Join-Path $PSScriptRoot 'al_sound.py') $alWav $wav | Write-Host
+            if ($LASTEXITCODE) { $trouble += "the game's sound file could not be read (kept: $alWav); try -Speakers" }
+            elseif (-not $KeepRaw) { Remove-Item -LiteralPath $alWav }
+        } else { $trouble += 'the game wrote no sound file; try -Speakers' }
+        Remove-Item -LiteralPath $alConf -ErrorAction SilentlyContinue
+    }
     # the log belongs to the take even when the video needs work
     $text = Read-FilmLog
     $cuts = @($text -split "`r?`n" | Where-Object { $_ -match 'Forge(Film|Stage)' })
@@ -195,17 +237,18 @@ elseif ($recWall - $dur -gt 4) { Write-Warning ('the video is {0:N1} s shorter t
 if ($Sound) {
     $vd = & ffmpeg -hide_banner -nostdin -i $mp4 -vn -af volumedetect -f null - 2>&1 | Out-String
     if ($vd -match 'max_volume: (-?[\d.]+|-inf) dB' -and ($Matches[1] -eq '-inf' -or [double]::Parse($Matches[1], $inv) -lt -60)) {
-        Write-Warning 'the take is SILENT: only the default output device is recorded. Is the game playing on another device, or is the sound muted?'
+        Write-Warning $(if ($own) { 'the take is SILENT. Normal for a staged scene in which nothing makes a sound; otherwise try -Speakers' } else { 'the take is SILENT: only the default output device is recorded. Is the game playing on another device, or is the sound muted?' })
     }
 }
 if (-not $Stage) {
-    # now and then the screen capture delivers only a few pictures a second and nothing reports it (stage.py checks its own)
-    $look = [Math]::Min(30, $dur)
-    $md = & ffmpeg -hide_banner -nostdin -i $mp4 -t $look.ToString($inv) -vf mpdecimate -an -f null - 2>&1 | Out-String
-    $new = [regex]::Matches($md, 'frame=\s*(\d+)')
-    if ($new.Count -and [int]$new[$new.Count - 1].Groups[1].Value -lt 0.85 * $look * $Fps) {
-        Write-Warning ("the take is CHOPPY: only {0} new pictures in its first {1:N0} s. Record it again; if that does not help, the PC is too slow: try -Speed 0.5" -f $new[$new.Count - 1].Groups[1].Value, $look)
-    }
+    # now and then the screen capture delivers only a few pictures a second or hangs, and nothing reports it (stage.py checks its own)
+    # only from the first shot on: before it the camera stands still. The take ends with the last shot (1 s was dropped)
+    $rate = if ($text -match 'ForgeFilm rate ([\d.]+)') { [double]::Parse($Matches[1], $inv) } else { 1.0 }
+    $first = [Math]::Max(0.0, $dur + 1 - $Seconds / $rate)
+    $md = & python (Join-Path $PSScriptRoot '..\take_smooth.py') $mp4 --from $first.ToString('F2', $inv) 2>&1 | Out-String
+    if ($LASTEXITCODE -eq 1 -and $md -match 'NOT SMOOTH.*') {
+        Write-Warning "$($Matches[0].Trim()). Look there; if it stutters, record again. If that does not help, the PC is too slow: try -Speed 0.5"
+    } elseif ($LASTEXITCODE) { Write-Warning "smoothness not checked: $($md.Trim())" }
 }
 if ($Stage) { "video {0:N1} s, staged scene -> {1}" -f $dur, $mp4; return }
 $n = @($cuts | Where-Object { $_ -match 'ForgeFilm cut ' }).Count

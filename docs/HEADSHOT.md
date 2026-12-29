@@ -220,6 +220,7 @@ UT GOTY CD image (official free copy, archive.org item `ut-goty`, `UT_GOTY_CD1.i
 approved by Epic and used by the OldUnreal installer; **ask the user before reading anything from the internet**):
 `tools\iso_fetch.py <iso or URL> SOUNDS/ANNOUN~1.UAX Announcer.uax` copies just that 1.4 MB file (HTTP range requests
 for a URL; ISO9660 short names). Export it into `<assetsDir>\sounds\announcer_orig\`. Never replace the game's own file.
+To record a match with the original voice, and to check which voice a finished film has: `docs/GAME-SOUND.md`.
 
 ## 9. Thumbnails and the YouTube text
 

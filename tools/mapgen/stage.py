@@ -261,7 +261,7 @@ def main():
     ap.add_argument('scene')
     ap.add_argument('out', nargs='?')
     ap.add_argument('--check', action='store_true')
-    ap.add_argument('--sound', action='store_true', help='record the sound of the game too (what the speakers play)')
+    ap.add_argument('--sound', action='store_true', help='record the sound of the game too')
     ap.add_argument('--width', type=int, default=1600)
     ap.add_argument('--height', type=int, default=900)
     a = ap.parse_args()

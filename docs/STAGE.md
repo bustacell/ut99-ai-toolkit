@@ -11,7 +11,7 @@ python tools\mapgen\stage.py docs\examples\stage-face.json --check          # re
 python tools\mapgen\stage.py docs\examples\stage-face.json take.mp4         # films it (UT owns the screen, quits itself)
 ```
 
-Needs PowerShell 7, FFmpeg 8 or newer and an unlocked screen; `--sound` also needs `pip install soundcard`. Your own
+Needs PowerShell 7, FFmpeg 8 or newer and an unlocked screen; `--sound` works with muted speakers. Your own
 `UnrealTournament.ini` and `User.ini` are not changed. Esc ends a take.
 
 ## The scene file
@@ -48,6 +48,8 @@ Look at a take before you use it: a contact sheet, the first and last picture of
   and stops with a jolt. `DDStageConsole.Move` sets the blend itself: `AnimFrame` runs from -1/frames to 0.
 - `Breath1` and `Breath2` point the weapon at the ground; `Breath1L` and `Breath2L` keep it up. The female body keeps
   hers half up in all of them.
+- **Give a figure only weapons that lie in that map.** Players who know the map notice a Minigun on CTF-Face at once.
+  `/map-atlas` lists every pickup. This holds for figures built in Blender too.
 - Start the turns of a group at different times. Two figures that move together look like a machine.
 
 ## Camera
@@ -74,6 +76,9 @@ Look at a take before you use it: a contact sheet, the first and last picture of
 - **Now and then the screen capture delivers only a few new pictures a second and reports no error** (2 of 9 takes in
   one test, on an idle PC; the cause is unknown, and covering the window did not bring it about). `stage.py` measures
   the share of new pictures and records once more; `Film-Map.ps1` warns.
-- The sound comes from the default output device after volume and mute. If the game plays on another device, or the
-  sound is muted, the take is silent; the recorder says so.
+- The game writes its sound into a file itself, so muted speakers don't matter and you hear nothing while it runs. More, and
+  what to do when a take is silent: [GAME-SOUND.md](GAME-SOUND.md).
+- **Something in the map can spoil a planned hit.** On AS-Frigate the ship's own automatic guns shoot its big shells down
+  after about two seconds, far in front of the gate. Watch where a shot really ends, not only when; if a map actor gets in
+  the way, switch it off in your own game package, never in the map file.
 - `stage.py` finds the start of the scene by two seconds of black. A scene that starts almost black gets a warning.

@@ -33,7 +33,8 @@ UTSoccer (an 11 v 11 bot football game type with a broadcast HUD, and SOC-* stad
 is in `docs/SOCCER.md`. Never launch it with `?Class=` (UT saves that class as the default player in User.ini).
 Films without Blender, a graphics card or the running game, for example in a cloud session (UT Studio, `ut_studio.py`, renders
 figures, maps and small scenes in software OpenGL and makes their sound, subtitles and titles; sharper skins, music
-from weapons, optical illusions, long renders in pieces) are in `docs/CLOUD-FILMS.md`. Run its checks on every finished
+from weapons, optical illusions, long renders in pieces) are in `docs/CLOUD-FILMS.md`. Recording the game's own sound cleanly, the original
+announcer and finding which game sounds play in a recording: `docs/GAME-SOUND.md`. Run its checks on every finished
 film: `tools/flash_check.py` (photosensitive viewers), `tools/av_sync.py` and `tools/film_gaps.py` (holes). UT Studio doesn't replace Blender:
 showpieces that live from their light, map tours and crowds stay there. Choose with the table at the top of
 `.claude/skills/blender-studio/SKILL.md`.

@@ -62,13 +62,17 @@ The director is UnrealScript; change it in `ut/DDFilm/Classes/DDFilmSpectator.uc
   `-Width 1824 -Height 1026`. A locked screen or a minimized game gives no video.
 - **Smooth takes on a slow PC:** `-Speed 0.25` runs the game at a quarter of its speed while it is recorded. Then
   `ffmpeg -i take.mp4 -vf "setpts=0.25*PTS,fps=60" -an smooth.mp4`, or keep it as slow motion.
-- Game sound: `-Sound` (needs `pip install soundcard`) records what the default output device plays, AFTER volume and
-  mute: a muted device records silence. Ask the user before unmuting anything, and say that everything the computer
-  plays lands in the take (mute notifications). The map's music is off, because it would jump at every cut of the reel;
-  `-Music` keeps it.
-  The recorder warns when a take is silent.
-- **"The take is CHOPPY":** now and then the screen capture delivers only a few new pictures a second without any
-  error. Record the take again.
+- Game sound: with `-Sound` the game writes its own sound into a file. Muted speakers don't matter, no other program gets
+  into the take, and the user hears nothing while it records; say so. The map's music is off, because it would jump at
+  every cut of the reel; `-Music` keeps it. If the game doesn't play through ALAudio, or with `-Speakers`, the default output
+  device is recorded instead (`pip install soundcard`): then a muted device records silence and everything the computer
+  plays lands in the take. Ask before unmuting anything. The recorder warns when a take is silent.
+- **The installed announcer can be modded** (another voice). `-Announcer <folder>\Announcer.uax` uses the user's original
+  for this take only; check it with `tools\sound_match.py`. Before a piece of one take's sound goes under another picture,
+  list the bot calls in it with the same tool. Both: `docs/GAME-SOUND.md`.
+- **"NOT SMOOTH":** now and then the screen capture delivers too few new pictures, or hangs for a moment, without any
+  error. The warning names the place (`tools\take_smooth.py` measures it): look there and record the take again. For one
+  long take without cuts plan several tries.
 - Black faces in old maps (crates on Deck16) are surfaces without light in the map itself, not a camera fault.
 - The picker says "not certain" when it cannot match the log to the video (very short takes, few cuts): it then uses the
   cuts it sees and ignores the kills. Takes of two minutes and more match reliably.

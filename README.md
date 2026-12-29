@@ -432,7 +432,7 @@ Gameplay footage of any map: bots play, a director picks who to follow and from 
 .\tools\mapgen\Film-Map.ps1 -Map CTF-Face -Bots 10 -Mutators Botpack.InstaGibDM
 python tools\mapgen\film_pick.py reel.mp4 take1.mp4 take2.mp4 --seconds 60  # the best moments as one reel
 ```
-Needs FFmpeg 8 or newer and `pip install opencv-python numpy`; `-Sound` (game sound) also needs `pip install soundcard`.
+Needs FFmpeg 8 or newer and `pip install opencv-python numpy`; `-Sound` adds the game's sound, even with muted speakers.
 Your own `UnrealTournament.ini` and `User.ini` are not changed. Shot types and traps:
 [.claude/skills/bot-film/SKILL.md](.claude/skills/bot-film/SKILL.md).
 
