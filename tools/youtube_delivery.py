@@ -3,7 +3,7 @@ r"""Make and verify the YouTube upload of a finished film: one command, one veri
   python tools\youtube_delivery.py MASTER.mp4 --out DIR [--mix MIX.wav] [--listing LISTING.txt]
                                    [--thumbs a.jpg b.jpg c.jpg] [--thumb-times 12.5,63,140] [--rematrix]
                                    [--chapters-from-listing] [--reference CLIP --ref-at 58.9 [--ref-start 0.6]]
-                                   [--zip [--extra film.en.srt]]
+                                   [--caption eng=film.en.srt --caption deu=film.de.srt] [--zip [--extra FILE]]
   python tools\youtube_delivery.py --check-listing LISTING.txt            # only the text checks, in seconds
 
 The upload file (DIR\<master name>_youtube.mp4) gets:
@@ -19,6 +19,10 @@ Checks of the text (--listing, the TITLE / DESCRIPTION / TAGS sections of a kit 
 description up to 5000 bytes without < or >, tags up to 500 characters; chapter lines in the description start at
 00:00, there are at least three, they rise and each one lasts at least 10 seconds (the last one up to the film's end).
 Thumbnails (--thumbs, or frames of the master at --thumb-times written as JPEGs): 16:9, at least 1280x720, under 2 MB.
+
+--caption LANG=FILE embeds a selectable subtitle track from a numbered, plain UTF-8 SRT. Repeat per language
+(three-letter code). Each track is read back and checked against its source. --zip includes these same SRTs
+for separate upload. Only the supplied tracks are embedded. --extra still only adds files to the ZIP.
 
 --chapters-from-listing: the upload gets its chapters from the listing's description lines instead of the master
 (the master needs none), so the player's chapter marks and the description can't disagree. Without it, a master
@@ -328,6 +332,73 @@ def write_kit_zip(path, files):
     return path
 
 
+def caption_inputs(specs, duration):
+    """Keep the original SRT as the reference. A decoder alone can silently skip a broken cue."""
+    tracks = {}
+    stamp = r'(\d{2,}):([0-5]\d):([0-5]\d),(\d{3})'
+
+    def millis(fields):
+        h, m, s, ms = map(int, fields)
+        return ((h * 60 + m) * 60 + s) * 1000 + ms
+
+    for spec in specs:
+        lang, _, path = spec.partition('=')
+        if not re.fullmatch('[a-z]{3}', lang) or lang in tracks or not path:
+            raise ValueError('use a unique three-letter language per --caption, e.g. eng=film.en.srt')
+        with open(path, encoding='utf-8-sig') as f:
+            blocks = re.split(r'\n[ \t]*\n+', f.read().strip())
+        last = 0
+        for i, block in enumerate(blocks, 1):
+            lines = block.splitlines()
+            match = re.fullmatch(stamp + ' --> ' + stamp, lines[1]) if len(lines) >= 3 else None
+            if not match or lines[0] != str(i) or not any(line.strip() for line in lines[2:]):
+                raise ValueError(f'{path}: expected numbered SRT cue {i} with text')
+            start, end = millis(match.groups()[:4]), millis(match.groups()[4:])
+            if start < last or end <= start or end > round(duration * 1000):
+                raise ValueError(f'{path}: cue {i} overlaps, has no duration or falls outside the picture')
+            last = end
+        tracks[lang] = (path, blocks)
+    return tracks
+
+
+def embed_captions(movie, tracks):
+    # Keep sparse streams out of the -shortest audio pass. A last cue can end well before the last shot.
+    stage = movie + '.captions.mp4'
+    cmd = ['ffmpeg', '-v', 'error', '-y', '-i', movie]
+    for path, _ in tracks.values():
+        cmd += ['-f', 'srt', '-i', path]
+    cmd += ['-map', '0:v:0', '-map', '0:a:0', '-map_chapters', '0', '-c', 'copy', '-c:s', 'mov_text']
+    for i, lang in enumerate(tracks):
+        cmd += ['-map', f'{i+1}:s:0', f'-metadata:s:s:{i}', 'language=' + lang, f'-disposition:s:{i}', '0']
+    try:
+        subprocess.run(cmd + ['-movflags', '+faststart+write_colr', stage], check=True)
+        os.replace(stage, movie)
+    finally:
+        if os.path.exists(stage):
+            os.remove(stage)
+
+
+def check_captions(movie, streams, tracks):
+    subs = [s for s in streams if s['codec_type'] == 'subtitle']
+    if len(subs) != len(tracks):
+        return [f'captions: expected {len(tracks)} tracks, got {len(subs)}']
+    errors = []
+    for i, (lang, (_, expected)) in enumerate(tracks.items()):
+        sub = subs[i]
+        # The MP4 muxer may mark the first subtitle as default even with disposition 0.
+        # A player can switch that one off. A forced track is a different instruction.
+        if sub.get('tags', {}).get('language') != lang or sub['disposition']['forced']:
+            errors.append(f'captions: track {i+1} should be selectable and tagged {lang}')
+        result = subprocess.run(['ffmpeg', '-v', 'error', '-xerror', '-i', movie, '-map', f'0:s:{i}',
+                                 '-f', 'srt', '-'], capture_output=True, encoding='utf-8', check=True)
+        actual = result.stdout.strip().split('\n\n')
+        if actual != expected:
+            first = next((j for j, (a, b) in enumerate(zip(actual, expected)) if a != b),
+                         min(len(actual), len(expected)))
+            errors.append(f'captions: {lang} cue {first+1} differs from the SRT (text or timing)')
+    return errors
+
+
 def deliver(a):
     need('ffmpeg'), need('ffprobe')
     os.makedirs(a.out, exist_ok=True)
@@ -345,6 +416,12 @@ def deliver(a):
     report = dict(master=os.path.basename(a.master), upload=os.path.basename(final), problems=[], notes=[])
     # the padding above hides only a small shortfall; a sound clearly shorter than the picture is a broken mix
     sound_len, picture_len = float(probe(src)['format']['duration']), float(m['format']['duration'])
+    try:
+        tracks = caption_inputs(a.caption, float(v.get('duration') or picture_len))
+    except (OSError, ValueError) as e:
+        raise SystemExit(f'captions: {e}')
+    if not tracks and any(s['codec_type'] == 'subtitle' for s in m['streams']):
+        report['notes'].append('Master subtitles are omitted. Use --caption LANG=FILE to embed checked SRTs.')
     if sound_len < picture_len - 2.0:
         report['problems'].append(f'the sound is {picture_len - sound_len:.2f} s shorter than the picture')
     vopt = ['-c:v', 'copy']
@@ -389,7 +466,13 @@ def deliver(a):
         report['problems'].append(f'the AAC peak stays above {PEAK_MAX} dBTP ({peak}) after three attempts')
         done = (lufs, peak)
     lufs, peak = done
+    if tracks:
+        embed_captions(tmp, tracks)
     u = probe(tmp)
+    if tracks:
+        report['captions'] = {lang: dict(file=os.path.basename(path), cues=len(blocks))
+                              for lang, (path, blocks) in tracks.items()}
+        report['problems'] += check_captions(tmp, u['streams'], tracks)
     uv = next(s for s in u['streams'] if s['codec_type'] == 'video')
     ua = next(s for s in u['streams'] if s['codec_type'] == 'audio')
     uframes = count_frames(tmp)
@@ -467,7 +550,12 @@ def deliver(a):
         report['problems'] += p
     if thumbs and len(thumbs) != 3:
         report['notes'].append(f'{len(thumbs)} thumbnails (three to choose from are usual)')
-    for x in a.extra or []:
+    extras = list(dict.fromkeys([path for path, _ in tracks.values()] + list(a.extra or [])))
+    rep_path = os.path.join(a.out, 'verification.json')
+    files = [final] + ([a.listing] if a.listing else []) + thumbs + extras + [rep_path]
+    if a.zip and len({os.path.basename(p).casefold() for p in files}) != len(files):
+        report['problems'].append('files need distinct names in the kit ZIP')
+    for x in extras:
         if not os.path.isfile(x):
             report['problems'].append(f'--extra file not found: {x}')
     ok = not report['problems']
@@ -476,13 +564,11 @@ def deliver(a):
         os.replace(tmp, final)
     else:
         report['notes'].append(f'the upload stays as {os.path.basename(tmp)} until the problems are fixed')
-    rep_path = os.path.join(a.out, 'verification.json')
     if ok and a.zip:
         report['kit_zip'] = os.path.join(os.path.dirname(os.path.abspath(a.out)), name + '-YouTube-Kit.zip')
     with open(rep_path, 'w', encoding='utf-8') as f:
         json.dump(report, f, indent=2, ensure_ascii=False)
     if ok and a.zip:
-        files = [final] + ([a.listing] if a.listing else []) + thumbs + list(a.extra or []) + [rep_path]
         write_kit_zip(report['kit_zip'], files)
         print('kit ZIP verified:', report['kit_zip'])
     print(json.dumps(report, indent=2, ensure_ascii=False))
@@ -510,6 +596,8 @@ def main():
     ap.add_argument('--zip', action='store_true', help='after all checks pass, write and test <name>-YouTube-Kit.zip '
                     'next to --out')
     ap.add_argument('--extra', nargs='*', help='more files for the kit ZIP (subtitles)')
+    ap.add_argument('--caption', action='append', default=[], metavar='LANG=FILE',
+                    help='embed, verify and include an SRT in the kit, e.g. eng=film.en.srt (repeatable)')
     ap.add_argument('--no-picture-scan', action='store_true',
                     help='skip the per-frame brightness scan (dropped black frames, one-frame blips)')
     ap.add_argument('--check-listing', help='only check this kit text')

@@ -457,6 +457,10 @@ The scene file, and what makes staged figures look alive: [docs/STAGE.md](docs/S
   `python tools/fit_size.py film.mp4 --mb 30` for a copy that fits the size limit of a chat.
 - `python tools/film_gaps.py film.mp4` lists silence, black and standing pictures nobody planned, and
   `python tools/subtitles.py script.txt film.srt --audio voice.wav` makes subtitles timed by the spoken words.
+- `python tools/youtube_delivery.py film.mp4 --out upload --caption eng=film.srt --zip` embeds and verifies
+  subtitles and includes the SRT in the kit. Repeat `--caption` for each language.
+  [Check a revised film](docs/CLOUD-FILMS.md#check-a-revision-against-the-file-the-viewer-gets) or
+  [test an editable Blender project after moving it](docs/BLENDER.md#hand-over-an-editable-sequencer-project).
 - X-ray: `blender -b --factory-startup -P tools\xray\xray.py -- CTF-Face output\face.mp4` shows a whole map from outside,
   with its own textures and light, as a still, a slow turn or along a stored camera move (`docs/XRAY.md`).
 - Offline tests (no game, no OBS, synthetic data): `python -m unittest discover -s tests -v` and

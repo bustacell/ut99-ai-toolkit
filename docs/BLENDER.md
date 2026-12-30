@@ -250,6 +250,30 @@ camera. On an iGPU, 1280×720 at 12 samples takes 7–13 s per frame and 1920×1
   ("DOMINATING" over a silent stare, "HEADSHOT" over a combo with "(it wasn't)"), synchronized group taunts, crickets,
   a reversed blooper, and fake credits ("Blake: Body on the Floor").
 
+### Hand over an editable sequencer project
+
+Put the edit at the root of its own folder, with movie strips, image sequences, the mix and any muted stems
+inside that folder. Keep the clean shots and the versions with titles in separate files. A text change then
+costs one composite and a new export. Give the editor exactly the relative filenames used by the strips.
+
+A sound strip can keep the old absolute filename even after `strip.sound.filepath` shows `//mix.wav`. This
+can go unnoticed while the original folder still exists. In a **copy** of the project, save the edit in its
+final directory, then use **File → External Data → Make Paths Relative** and save again. In a script that has
+already saved the copy, use `bpy.ops.file.make_paths_relative()` followed by `bpy.ops.wm.save_as_mainfile()`.
+Converting paths does not copy files. Move and relink anything outside the folder first.
+
+Extract the handoff archive to a different directory and run this from the toolkit root.
+
+```
+blender --background --disable-autoexec "fresh copy/edit.blend" --python-exit-code 1 --python tools/blender/check_portable.py
+```
+
+The read-only check rejects absolute references, paths that leave the folder, missing files and empty files.
+It checks Blender's list of external paths and each image strip element. Blender 5 also lists its own brush
+library there. The check skips it, since every installation has that file. Use it for self-contained edits.
+Linked library dependencies, caches, codecs and actual sync still need a playback check. Render a frame from
+each changed strip in the reopened file and listen across a cut with the original media disconnected.
+
 ## 7. Legal
 
 Extracted assets are © Epic Games. They stay in `assets/` on your machine and are git-ignored. Don't commit or upload

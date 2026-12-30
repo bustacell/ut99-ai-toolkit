@@ -330,14 +330,19 @@ class Renderer:
         return np.array(buf, dtype=np.uint8).reshape(self.h, self.w, 4)[::-1, :, :3]
 
 
+def packed(a):
+    """numbers for the graphics card, in plain row order: Blender copies the raw memory and ignores numpy's strides"""
+    return np.ascontiguousarray(a, dtype=np.float32)
+
+
 def ribbons(ends, colours, width, eye):
     """glowing strips that face the camera. ends (n, 2, 3), colours (n, 2, 4), width in game units (one or n)"""
     a, b = np.asarray(ends, float).transpose(1, 0, 2)
     c, d = np.asarray(colours, float).transpose(1, 0, 2)
     s = np.cross(b - a, np.asarray(eye) - (a + b) / 2)
     s = s / np.maximum(np.linalg.norm(s, axis=1, keepdims=True), 1e-6) * np.reshape(width, (-1, 1)) / 2
-    return batch_for_shader(shader('line'), 'TRIS', dict(pos=np.stack([a - s, a + s, b + s, a - s, b + s, b - s], 1).reshape(-1, 3).astype(np.float32),
-                                                         color=np.stack([c, c, d, c, d, d], 1).reshape(-1, 4).astype(np.float32)))
+    return batch_for_shader(shader('line'), 'TRIS', dict(pos=packed(np.stack([a - s, a + s, b + s, a - s, b + s, b - s], 1).reshape(-1, 3)),
+                                                         color=packed(np.stack([c, c, d, c, d, d], 1).reshape(-1, 4))))
 
 
 def discs(points, colours, radius, axes, n=20):

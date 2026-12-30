@@ -140,6 +140,12 @@ Conventions you will need (details in `docs/BLENDER.md` section 3):
 
 ## 5. Review and deliver
 
+- For a logo or lettering seen through particles, compare the front reference, delivered still and a fresh frame
+  from the encoded film side by side. Check the camera sees the front before changing any axes
+  (`docs/CLOUD-FILMS.md` sections 3 and 5).
+- For an editable sequencer handoff, extract the archive elsewhere. Run
+  `blender -b --disable-autoexec edit.blend --python-exit-code 1 -P tools/blender/check_portable.py` on that copy.
+  A sound strip can retain an absolute path even when its sound data looks relative (`docs/BLENDER.md` section 6).
 - Contact sheet of the final: `ffmpeg -i <film> -vf "fps=1/3,scale=320:-1,tile=8x8" -frames:v 1 sheet.png`. Then
   full-res frames of transitions, effects and the ending; look for one-frame glitches (a camera clipping through
   something shows as one dark or odd frame).
@@ -165,7 +171,8 @@ Conventions you will need (details in `docs/BLENDER.md` section 3):
   colour tags: the report says so; `--rematrix` converts them to BT.709 (a full encode). `--chapters-from-listing`
   embeds the description's chapters (the master needs none; without it, master chapters that differ from the
   listing are reported). `--reference <clip> --ref-at <s>` compares a stretch that must match its source (gameplay at
-  game speed, a replay) frame by frame. `--zip --extra <film.srt>` writes the tested kit ZIP next to the folder.
+  game speed, a replay) frame by frame. `--zip --caption eng=film.en.srt --caption deu=film.de.srt` embeds
+  selectable tracks, verifies the text and timings and includes the SRTs in the kit. Use `--extra` for ZIP-only files.
 
 ## Key traps (all solved, don't rediscover them)
 

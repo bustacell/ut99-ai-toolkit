@@ -134,5 +134,84 @@ try {
     Check 'a damaged kept frame: rendered again' ((Test-FrameReuse $fd $k1 3) -like 'kept frames: frame 1*')
 } finally { Remove-Item -LiteralPath $w -Recurse -Force }
 
+# 5. muted sounds (UTDirector.psm1): the silenced copies come first in a copy of the ini, the user's ini stays as it is
+$ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repo 'tools/UTDirector.psm1'), [ref]$null, [ref]$null)
+$ast.FindAll({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq 'New-UTMutedIni' }, $false) |
+    ForEach-Object { . ([scriptblock]::Create($_.Extent.Text)) }
+$w = Join-Path ([IO.Path]::GetTempPath()) ("ut99kit-mute-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Force $w | Out-Null
+try {
+    $src = Join-Path $w 'a.ini'; $dst = Join-Path $w 'b.ini'
+    [IO.File]::WriteAllLines($src, [string[]]('[Core.System]', 'Paths=../System/*.u', 'Paths=../Sounds/*.uax', "Name=J$([char]0xF6)rg"), [Text.Encoding]::GetEncoding(28591))
+    $before = (Get-FileHash $src).Hash
+    New-UTMutedIni -SoundDir 'C:\kit\muted' -Source $src -Target $dst
+    $got = [IO.File]::ReadAllLines($dst, [Text.Encoding]::GetEncoding(28591))
+    Check 'muted sounds come before every other path' (($got -join '|') -eq "[Core.System]|Paths=C:/kit/muted/*.uax|Paths=C:/kit/muted/*.u|Paths=../System/*.u|Paths=../Sounds/*.uax|Name=J$([char]0xF6)rg") ($got -join '|')
+    Check 'the user''s ini is not changed' ((Get-FileHash $src).Hash -eq $before)
+    Set-Content $src '[Core.System]'
+    $err = try { New-UTMutedIni -SoundDir 'C:\x' -Source $src -Target $dst; '' } catch { $_.Exception.Message }
+    Check 'an ini without paths is refused' ($err -like 'no Paths=*') $err
+} finally { Remove-Item -LiteralPath $w -Recurse -Force }
+
+# 6. seeking (UTDirector.psm1) in a made-up game that stutters: it reads cmd.txt only when a stutter is over, so a command
+#    sent in the meantime overwrites the one before it, as in the real game
+$ast.FindAll({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] -and
+        $args[0].Name -in 'Set-UTSpeed', 'Set-UTPaused', 'Invoke-UTSeek', 'Get-UTStatus', 'Wait-UTLog', 'ConvertFrom-DDLine' }, $false) |
+    ForEach-Object { . ([scriptblock]::Create($_.Extent.Text)) }
+function New-Game([double[][]]$Stutter, [double]$Total = 466, [double]$At = 2) {
+    # Stutter: pairs of (from, to) in seconds of wall time in which the game reads no commands; the demo runs on
+    $script:g = @{ now = 0.0; t = $At; speed = 1.0; paused = $false; file = $null; keys = 0; log = [Collections.Generic.List[string]]::new(); stutter = $Stutter; total = $Total; max = $At; back = 0; ended = $false }
+}
+function Step-Game([double]$s) {
+    for ($left = $s; $left -gt 1e-6; $left -= 0.05) {
+        $g.now += 0.05
+        if (-not $g.paused -and -not $g.ended) { $g.t += 0.05 * $g.speed }
+        $g.max = [math]::Max($g.max, $g.t)
+        if ($g.t -ge $g.total -and -not $g.ended) { $g.ended = $true; $g.log.Add('DemoDirector: DD|LEVELCHANGE|t=466|') }
+        if ($g.stutter | Where-Object { $g.now -ge $_[0] -and $g.now -lt $_[1] }) { continue }
+        for (; $g.keys -gt 0; $g.keys--) {
+            if ($g.ended) { continue }
+            foreach ($c in $g.file) {
+                switch -Regex ($c) {
+                    '^slomo (.+)' { $g.speed = [double]$Matches[1] }
+                    '^pause$' { $g.paused = -not $g.paused }
+                    '^seekto (.+)' { if ([double]$Matches[1] -lt $g.t) { $g.back++ }; $g.t = [double]$Matches[1]; $g.log.Add("ScriptLog: 1 EndSeek at $($g.t)") }
+                    '^ddstatus$' { $g.log.Add("DemoDirector: DD|STATUS|t=$($g.t.ToString('F3', $ic))|speed=$($g.speed.ToString('F6', $ic))|paused=$([int]$g.paused)|seeking=False|view=x") }
+                }
+            }
+        }
+    }
+}
+$ic = [Globalization.CultureInfo]::InvariantCulture
+function Get-UTClock { $g.now }
+function Start-Sleep { param([double]$Seconds, [double]$Milliseconds) Step-Game ($Seconds + $Milliseconds / 1000) }
+function Get-UTProcess { $true }
+function Send-UTCommand { param([string[]]$Commands, [int]$SettleMs = 150) $g.file = $Commands; $g.keys++; Step-Game ($SettleMs / 1000) }
+function Read-UTLogNew { $r = @($g.log); $g.log.Clear(); Step-Game 0.001; $r }
+try {
+    $worst = 0; $backs = 0; $bad = @()
+    foreach ($at in 0..60 | ForEach-Object { $_ / 4 }) {      # a 2.5 s stutter at every moment of the way
+        New-Game (, @($at, ($at + 2.5)))
+        try {
+            $r = Invoke-UTSeek 117
+            if ($r.Reported -lt 117 -or $r.Reported -gt 120 -or $g.speed -ne 1) { $bad += "$at`: t=$($r.Reported) speed=$($g.speed)" }
+        } catch { $bad += "$at`: $($_.Exception.Message)" }
+        $worst = [math]::Max($worst, $g.max); $backs += $g.back
+    }
+    Check 'seek: arrives at normal speed, whenever the game stutters' (-not $bad) ($bad -join '; ')
+    Check 'seek: a stutter never makes it overshoot' ($backs -eq 0) "$backs backward seeks, furthest $worst"
+    New-Game @() -At 100; $r = Invoke-UTSeek 117
+    Check 'seek: a short way needs no fast-forward' ($r.Reported -ge 117 -and $g.now -lt 2) "$($g.now) s"
+    New-Game (, @(0.1, 3)) -Total 100 -At 99                  # it ends before the game reads the seek
+    $err = try { [void](Invoke-UTSeek 90); '' } catch { $_.Exception.Message }
+    Check 'seek: a demo that has ended is reported' ($err -like 'The demo ended*') $err
+    $bad = @()
+    foreach ($at in 0..12 | ForEach-Object { $_ / 4 }) {
+        New-Game (, @($at, ($at + 2.5))); Step-Game 1
+        foreach ($p in $true, $false) { $s = Set-UTPaused $p; if ($g.paused -ne $p -or ($s.paused -ne '0') -ne $p) { $bad += "$at $p" } }
+    }
+    Check 'pause and resume are never lost or doubled' (-not $bad) ($bad -join '; ')
+} finally { Remove-Item Function:Start-Sleep, Function:Get-UTProcess, Function:Send-UTCommand, Function:Read-UTLogNew, Function:Get-UTClock }
+
 if ($fail) { Write-Host "$fail check(s) failed"; exit 1 }
 Write-Host 'all PowerShell checks passed'

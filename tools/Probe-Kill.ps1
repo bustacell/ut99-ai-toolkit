@@ -29,7 +29,7 @@ Set-UTKeepAwake
 if ($Reuse -and (Get-UTProcess)) { Reset-UTLogCursor } else { [void](Start-UTDemo $demoPath); Start-Sleep 1 }
 $st = Get-UTStatus
 if (-not $st) { throw 'No status from DemoDirector helper' }
-if ($st.paused -ne '0') { Send-UTCommand 'pause' }
+if ($st.paused -ne '0') { [void](Set-UTPaused $false) }
 $t0 = [math]::Max(0, $T - $Before)
 $seek = Invoke-UTSeek ([math]::Max(0, $t0 - 1))
 $ids = @{}

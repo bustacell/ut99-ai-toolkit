@@ -26,6 +26,7 @@ param(
     [switch]$NoGore,
     [switch]$ClearDecals,         # remove decals piled up during the seek (blood builds up again during the clip)
     [string[]]$Tags,              # player names that get a name tag in cam shots
+    [string[]]$MuteSounds,        # sound packages to silence for this clip, e.g. Announcer,ServerPack (docs\GAME-SOUND.md)
     [string]$Output,
     [double]$PreRoll = 2.0,
     [switch]$KeepRaw,
@@ -97,6 +98,7 @@ $ffmpeg = (Get-Command ffmpeg).Source
 $ffprobe = Join-Path (Split-Path $ffmpeg) 'ffprobe.exe'
 $report = [ordered]@{ demo = $demoPath; start = $t0; end = $t1; camera = $Camera; player = $Player; speed = $Speed }
 if ($Ramp) { $report.ramp = $Ramp }
+if ($MuteSounds) { $report.muteSounds = $MuteSounds }
 
 # --- OBS ---------------------------------------------------------------------
 # take the job lock BEFORE touching OBS or UT: another job may be recording right now (fails fast, names the holder)
@@ -117,7 +119,18 @@ Invoke-OBS SetRecordDirectory @{ recordDirectory = $rawDir.Replace('\', '/') } |
 
 # --- UT: load demo -------------------------------------------------------------
 $running = Get-UTProcess
-if ($Reuse -and $running) { Reset-UTLogCursor } else { [void](Start-UTDemo $demoPath) ; Start-Sleep 1 }
+# a game that runs with muted sounds is never reused, and neither is a normal one for a clip that wants them muted
+if ($Reuse -and $running -and -not $MuteSounds -and -not (Test-UTMuted $running)) { Reset-UTLogCursor } else {
+    $mute = @{}
+    if ($MuteSounds) {
+        if ($running) { Stop-UT }   # it may still have the last copies open
+        $mute.MutedSounds = Join-Path $DDRuntime 'muted-sounds'
+        if (Test-Path -LiteralPath $mute.MutedSounds) { Remove-Item -LiteralPath $mute.MutedSounds -Recurse -Force }
+        & python (Join-Path $PSScriptRoot 'mute_sounds.py') @MuteSounds --game $DDUT --out $mute.MutedSounds | Out-Host
+        if ($LASTEXITCODE) { throw 'the sounds could not be muted (see above)' }
+    }
+    [void](Start-UTDemo $demoPath @mute); Start-Sleep 1
+}
 $st = Get-UTStatus
 if (-not $st) { throw 'No status from DemoDirector helper (is the demo playing?)' }
 $total = [double]::Parse($st.total, $inv)
@@ -127,16 +140,14 @@ if ($t1 -gt $total) { $t1 = $total; $report.end = $t1; $report.note = 'end clamp
 
 # --- seek to pre-roll point, pause, set up camera --------------------------------
 $seekT = [math]::Max(0, $t0 - $PreRoll * $Speed)
-if ($st.paused -ne '0') { Send-UTCommand 'pause' }
+if ($st.paused -ne '0') { [void](Set-UTPaused $false) }
 Send-UTCommand 'setpausetext hide' -SettleMs 50
 # seek and pause; if the seek landed after the clip start, seek again further back
 for ($attempt = 1; $attempt -le 3; $attempt++) {
     $seek = Invoke-UTSeek $seekT
-    Send-UTCommand 'pause'
-    Start-Sleep -Milliseconds 300
-    $chk = Get-UTStatus
+    $chk = Set-UTPaused $true
     if ($chk.t -le $t0 - 0.05 -or $t0 -lt 0.2) { break }
-    Send-UTCommand 'pause' -SettleMs 100
+    [void](Set-UTPaused $false)
     $seekT = [math]::Max(0, $seekT - 1.0 * $attempt)
     Write-Warning "seek landed at $($chk.t) (after start $t0); retrying at $seekT"
 }

@@ -416,6 +416,24 @@ python tools\mapgen\cam_path.py spec.json out\ --geo geo.json     # keys -> 60 f
 - `cam_route.py` finds a walking route at eye height on a clearance map of the BSP (A*); `cam_path.py` smooths it
   (arc-length timing, soft starts/stops, optional walking bob). Route cells are 16 uu: pin the last key to the exact
   end point when it matters (an anamorphic reveal broke at 9 uu off).
+- `cam_route3d.py` plans a flight in three dimensions: up and down stairs and shafts, past the places you name, low
+  over the floor. `cam_route.py` stays at one height, `flythrough.py` picks its own route; this one goes where you say
+  (needs `python -m pip install scipy`, like the other `cam_` planners):
+
+  ```
+  python tools\mapgen\cam_route3d.py out\hb out\hb3d --via 900,1470,-1195              # flythrough.py plan + a detour
+  python tools\mapgen\cam_route3d.py geo.json out\new --map DM-X --via A --via B         # places x,y,z in this order
+  .\tools\mapgen\Render-Flythrough.ps1 -Plan out\hb3d -Output out\hb3d\flight.mp4
+  ```
+
+  It checks the curve the game will fly, frame by frame against the exact walls (`--margin` 40 uu), and writes nothing
+  when a frame fails. `check.json` says how close it passes each place and how open the view is. About as slow as the
+  flight is long. What it cannot see: doors, lifts and decorations are not in `geo.json`, so watch the first take.
+  A place in a dead end means turning on the spot: `speed_min` far below `--speed` shows it, move the place into the
+  room.
+  Lessons: smoothing alone pulls a flight out of every side room (named places are held while the way is pulled
+  tight); points that simply stop at a wall leave a sharp corner (push the curve away as a whole instead); the straight
+  way ahead often ends at a wall, so the view may turn aside to where the picture is open (`--ahead` 0 = freely).
 - **Do not capture a path live** in an empty-map demo: the camera clock follows the demo clock, which an empty demo
   advances in jumps, so the shot moves in bursts (~20 frames moving, ~20 frozen). `Render-Path.ps1` pauses the demo
   and renders every frame at its exact time (`ddpath render`), ~8 frames/s at 1080p. Static scenes only.

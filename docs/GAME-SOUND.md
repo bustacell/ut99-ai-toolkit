@@ -51,6 +51,34 @@ A voice that is in the film gives dozens of hits; the other one gives none.
 If a film already has the wrong voice, record it again. Subtracting the wrong voice from the mix works only partly (about
 15 to 20 dB in a test, less under gunfire).
 
+## The original announcer in a film from a demo
+
+A demo only plays with exactly the packages it was recorded with, so the 1999 `Announcer.uax` is refused ("version mismatch")
+when the demo was recorded with another one. Silence the wrong voice instead, and lay the original on in the edit:
+
+1. **Find out which package speaks.** It is not always `Announcer.uax`: many servers bring their own sound pack, and muting
+   only the announcer then changes nothing. After the demo has started, the `USES GUID=... PKG=...` lines in
+   `System\UnrealTournament.log` name every package it uses. Export the candidates (`ucc batchexport`; packs from a server
+   are in `Cache\` as `<GUID>.uxx`: copy one out under its real name from `cache.ini` first) and run `sound_match.py` on a
+   normal take.
+2. **Record with those packages silenced:**
+
+   ```powershell
+   .\tools\Render-Clip.ps1 -Demo <demo> -Start 2:01 -End 2:11 -Player YourNick -MuteSounds Announcer,ServerPack
+   ```
+
+   `mute_sounds.py` makes copies with the same package ID and silence in place of the sounds; the game finds them first
+   through its own copy of the ini. Your UT sound files and your own ini are only read. Everything in the package goes silent, so
+   check that it holds no shots or hits you need. `-MuteSounds` always starts the game anew, also with `-Reuse`.
+3. **Lay the original calls on the kills.** Take the times from the scan log, not by ear. In real time the call came about
+   0.33 s after the logged kill in our demos; measure it on one call of the normal take. In slow motion place the call by
+   the kill you see on screen, never before it, and let it ring out over the next cut.
+4. **Check the finished film** with `sound_match.py` against the server's pack (no hits) and the original (your calls). Some
+   samples are the same in both packs; a hit on one of those proves nothing.
+
+A second recording of the same moment starts a few hundredths of a second earlier or later. Before you put its sound under
+the picture of the first one, measure the shift on the shots.
+
 ## Bot calls and shouts
 
 - **Never lay a random piece of a recorded match under another picture.** Bots talk all the time, and the piece starts and

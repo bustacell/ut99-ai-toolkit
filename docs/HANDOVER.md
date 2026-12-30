@@ -112,7 +112,9 @@ output, AMF "HQ" (~78 Mbit/s), path `C:/Games/UTVideo/recordings` (forward slash
     6 s without a status line ("No demo data"), Scan-All kills UT and retries up to 5 times. A few old demos never start.
 13b. **Lost keypresses:** the Scroll Lock press that delivers `playback 0` / `slomo 32` is sometimes lost, and the
     demo then crawls at ~0.6x. Scan-Demo's speed guard resends both when the reported speed or the demo-time rate is
-    too low (`speedFixes` in events.json).
+    too low (`speedFixes` in events.json). Why they get lost: all commands share the one file `cmd.txt`, and while the game
+    stutters the next command overwrites it before the game has read it. Commands that must arrive go through
+    `Set-UTSpeed` and `Set-UTPaused`: they send `ddstatus` in the same file and repeat until its answer shows the new state.
 13c. **Windows replayed from a demo** (server rules page, vote window) swallow every key, including the Scroll Lock
     command channel. Start-UTDemo sends `ddautoclose 1`, and DDConsole's `state UWindow` runs the Scroll Lock binding
     even while a window is open. Don't press Escape to close it: with nothing open, Escape opens the UT menu.
@@ -463,7 +465,8 @@ Full documentation: [ONETAKE.md](ONETAKE.md). In short:
   skyboxes look like void to a naive darkness test; full gore needs `MinDesiredFrameRate=0` (144 kept
   `bDropDetail` on and dropped decals) and `-ClearDecals` against the blood the seek piles up.
 - `Invoke-UTSeek` now fast-forwards at 32x only to target-30 s: on a 20-player demo the status poll lagged, it
-  overshot by 13-18 s, and every retry was a slow backward seek.
+  overshot by 13-18 s, and every retry was a slow backward seek. Since then it also slows down on the way (32x, 16x, 8x),
+  because one late status could still be 78 s of demo, and it checks that the game took each command (trap 13b).
 - Footage: the author rejected a 35-kill take from a crowded game (spawn kills, many deaths). Rank by skill
   (`rank_windows.py`), prefer objective play with few or no own deaths, skip bot games, read the kill feed yourself.
 - Normal-weapon games: `find_weapon_kills.py` (kill messages differ per weapon; Pulse and sniper headshot messages

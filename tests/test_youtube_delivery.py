@@ -5,6 +5,8 @@ import shutil
 import subprocess
 import sys
 import unittest
+import zipfile
+from pathlib import Path
 
 from helpers import TOOLS, run, tempdir
 
@@ -73,6 +75,21 @@ class Listing(unittest.TestCase):
         self.assertTrue(any('101 characters' in x for x in p), p)
 
 
+class Captions(unittest.TestCase):
+    def test_bad_cues_and_duplicate_languages(self):
+        path = Path(tempdir(self), 'film.srt')
+        spec = 'eng=' + str(path)
+        cue = '1\n00:00:00,500 --> 00:00:01,500\nHello\n'
+        for bad in ['', cue.replace('Hello', ''), cue.replace('01,500', '02,010'),
+                    cue + '\n' + cue.replace('1\n', '2\n'), cue + '\nbroken']:
+            with self.subTest(bad=bad):
+                path.write_text(bad, encoding='utf-8')
+                self.assertRaises(ValueError, Y.caption_inputs, [spec], 2)
+        path.write_text(cue, encoding='utf-8')
+        self.assertRaises(ValueError, Y.caption_inputs, [spec, spec], 2)
+        self.assertRaises(ValueError, Y.caption_inputs, [spec[1:]], 2)
+
+
 class PictureFaults(unittest.TestCase):
     def test_dropped_black_frames_but_not_fades_or_ends(self):
         luma = [16] * 3 + [90] * 5 + [16] + [90] * 5 + [16, 16] + [90] * 3 + [16] * 10 + [90] * 3 + [16] * 2
@@ -97,6 +114,35 @@ class PictureFaults(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'FFmpeg not installed')
 class Delivery(unittest.TestCase):
+    def test_optional_captions_round_trip_and_leave_tail_intact(self):
+        d = Path(tempdir(self))
+        master, out = d / 'test.mp4', d / 'out'
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24:d=5',
+                        '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=5',
+                        '-c:v', 'libx264', '-c:a', 'aac', master], check=True)
+        en, de = d / 'film.en.srt', d / 'film.de.srt'
+        cue = '1\n00:00:00,125 --> 00:00:01,500\nHello\nagain!\n'
+        en.write_bytes(cue.replace('\n', '\r\n').encode('utf-8-sig'))
+        de.write_text(cue.replace('Hello\nagain!', 'Grüße!') + '\n2\n00:00:02,000 --> 00:00:03,005\nEnde\n',
+                      encoding='utf-8')
+        specs = ['eng=' + str(en), 'deu=' + str(de)]
+        r = run([os.path.join(TOOLS, 'youtube_delivery.py'), str(master), '--out', str(out),
+                 '--caption', specs[0], '--caption', specs[1], '--zip'])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        rep = json.loads((out / 'verification.json').read_text(encoding='utf-8'))
+        self.assertEqual(rep['picture']['frames'], 120)
+        self.assertEqual(rep['captions']['deu']['cues'], 2)
+        with zipfile.ZipFile(rep['kit_zip']) as z:
+            for path in [en, de]:
+                self.assertEqual(z.read(path.name), path.read_bytes())
+        movie = str(out / 'test_youtube.mp4')
+        streams = Y.probe(movie)['streams']
+        self.assertEqual([s['tags']['language'] for s in streams if s['codec_type'] == 'subtitle'], ['eng', 'deu'])
+        en.write_text(cue.replace('Hello', 'Different'), encoding='utf-8')
+        self.assertIn('eng cue 1', Y.check_captions(movie, streams, Y.caption_inputs(specs, 5))[0])
+        en.write_text(cue.replace('00,125', '00,225'), encoding='utf-8')
+        self.assertIn('eng cue 1', Y.check_captions(movie, streams, Y.caption_inputs(specs, 5))[0])
+
     def test_a_dropped_black_frame_fails_a_fade_passes(self):
         d = tempdir(self)
         master = os.path.join(d, 'film.mp4')
@@ -171,7 +217,6 @@ class Delivery(unittest.TestCase):
                          [(0, 'Intro'), (12, 'Fractal = map'), (24, 'Face')])
         self.assertEqual(rep['reference']['frames'], 96)
         self.assertLess(rep['reference']['max_difference'], 4)
-        import zipfile
         with zipfile.ZipFile(rep['kit_zip']) as z:
             self.assertIsNone(z.testzip())
             self.assertEqual(sorted(z.namelist()), sorted(['film_youtube.mp4', 'kit.txt', 'film_thumb1.jpg',

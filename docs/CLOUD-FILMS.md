@@ -111,6 +111,12 @@ Facts that cost time:
 - **Left and right.** UT counts left-handed. One mirror (y to -y) makes it right-handed; without it everything looks
   fine except lettering. Proof with stock meshes: the banner `utbannerM`, the letters on `WarHead`, the globe `earth1`.
   The number on Xan's helmet is mirrored in the original skin; leave it.
+- **A single reversed emblem.** When the rest of the set reads correctly, check which face of the mesh the camera
+  sees. A thin mesh or a cloud of sparks can read perfectly from the back, only reversed. Compare a front reference
+  with a frame from the delivery file. On the classic U the two small spikes point left and the top arc opens to
+  the right. Check both features. If the camera sees the back, turn just that object half a turn about its local
+  up axis. For Z-up particles centred on the origin, `points[:, :2] *= -1` before translation does this. Leave the
+  camera, surrounding bursts and coordinate conversion alone.
 - **Feet.** `Model.stride('RunLgFr')` measures how far a figure must move per frame so that its feet grip: Malcom's run
   fits 328 units a second. Faster or slower and they slide. `Model.low()` gives the height of the floor; the first frame
   of a run may be in mid-air.
@@ -244,6 +250,35 @@ python tools/fit_size.py FILM.mp4 --mb 30
 - **Look at every shot** as a contact sheet at full height, not only at the frames a script picked.
 - **4K upload.** On one 4K film, H.265 with 10 bits was 2.7 dB better than H.264 at the same size. Dark gradients break
   into bands first: use 10 bits and `aq-mode=3`, which gives dark areas more of the data.
+
+### Check a revision against the file the viewer gets
+
+1. Rebuild the affected shot and any titles baked into it. Invalidate cached pieces covering the change. When
+   a rerender looks identical, check which module the render process imported (`print(module.__file__)`).
+   Starting a symlinked Python entry point can load helpers from the old working directory.
+2. Keep the mix continuous across cuts. For a picture-only change with unchanged timing, copy the approved
+   audio stream when assembling the master. For a text change, edit the card, each translated SRT and the
+   still together. Keep each caption track separate from the picture.
+3. Extract the same moment from the finished film under a fresh filename, especially if a preview was cached.
+   For example, the following commands compare a square reference, the centre of a 16:9 still and the same
+   area in the encoded movie. Set the time and crops to the shot. Use a frame where the whole mark is visible.
+
+```
+ffmpeg -v error -ss 12.5 -i film.mp4 -frames:v 1 review-frame.png
+ffmpeg -v error -i front.png -i still.jpg -i review-frame.png -filter_complex "[0:v]scale=480:480,setsar=1[a];[1:v]crop=ih:ih,scale=480:480,setsar=1[b];[2:v]crop=ih:ih,scale=480:480,setsar=1[c];[a][b][c]hstack=inputs=3" -frames:v 1 review-row.png
+```
+
+4. For a captioned MP4 and a kit with the same SRTs, run the delivery tool with one `--caption` per language.
+
+```
+python tools/youtube_delivery.py film.mp4 --out upload --caption eng=film.en.srt --caption deu=film.de.srt --zip
+```
+
+Use plain UTF-8 SRT with consecutive numbers starting at 1, millisecond times and no overlapping cues. Supply
+every language you want in the MP4. The tool reads the embedded tracks back, compares text and times with
+the SRTs and reports language and cue counts in `verification.json`. The ZIP includes the originals for
+separate upload. `--extra` alone only adds files to the ZIP. A successful comparison still needs human review
+of the words on screen and the translation. For an editable project, also [test the extracted edit](BLENDER.md#hand-over-an-editable-sequencer-project).
 
 ## 6. Tricks that work with UT figures
 

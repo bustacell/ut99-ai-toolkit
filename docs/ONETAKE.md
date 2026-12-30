@@ -213,7 +213,7 @@ and then replaced it with a ComboGib one: confirm the taste before investing sev
 
 - **Seek overshoot**: `Invoke-UTSeek` fast-forwards at 32x and polls the status; on a 20-player demo the poll lagged
   and it overshot by 13-18 s, then every retry was a slow backward seek and the render failed. It now stops 30 s short
-  and lets SeekTo finish (fixed in UTDirector.psm1).
+  and lets SeekTo finish, and it slows down before that (fixed in UTDirector.psm1).
 - **OBS 207 "not ready"** right after `Start-OBSApp` launched it: Render-Clip now retries GetRecordStatus for up to
   30 s (it failed three renders before that).
 - Demo names with `[` `]` (Ehre][): `Render-Clip -Demo` with the full path works; keep `-LiteralPath` everywhere.

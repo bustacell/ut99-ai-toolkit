@@ -107,6 +107,15 @@ class Lanes(unittest.TestCase):
         mid = C[len(C) // 4: 3 * len(C) // 4, 1]
         self.assertTrue(np.all(np.abs(mid - 200) < 25), mid)
 
+    def test_a_flight_that_ends_in_a_tight_place(self):
+        # the corridor is tight up to its last point: no open stretch for a closing turn, and no index past the end
+        pl = F.Planner.__new__(F.Planner)
+        pl.geo = Corridor()
+        drone = np.array([[x, 200.0, 100.0] for x in np.arange(0, 6001, 500.0)])
+        keys, length, info = pl.cinematic(drone, np.zeros(len(drone)), list(range(len(drone))))
+        self.assertGreater(length, 5000)
+        self.assertEqual(info['pull_backs'], [])
+
     def test_soft_push_bends_gently(self):
         keys = [f'p={x:.1f},30.0,0.0 at={x:.1f},630.0,0.0 fov=90.00 roll=0.00' for x in range(0, 1000, 50)]
         flown = F.captured(keys, 0.2, 60)

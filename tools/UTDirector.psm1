@@ -12,6 +12,7 @@ $script:UTLog    = Join-Path $UTSystem 'UnrealTournament.log'
 $script:Runtime  = $DDRuntime
 $script:CmdFile  = Join-Path $Runtime 'cmd.txt'
 $script:LogPos   = 0
+$script:MutedIni = 'DDMuted.ini'   # in System\, written again for every start with muted sounds
 
 if (-not ('UTWin' -as [type])) {
 Add-Type @'
@@ -146,9 +147,9 @@ function ConvertFrom-DDLine([string]$Line) {
 function Wait-UTLog {
     # Wait until a new log line matches $Pattern. Returns the line (or $null on timeout).
     param([Parameter(Mandatory)][string]$Pattern, [double]$TimeoutSec = 30, [switch]$All)
-    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $sw = Get-UTClock
     $acc = @()
-    while ($sw.Elapsed.TotalSeconds -lt $TimeoutSec) {
+    while ((Get-UTClock) - $sw -lt $TimeoutSec) {
         foreach ($l in (Read-UTLogNew)) {
             $acc += $l
             if ($l -match '^Critical:') { throw "UT crashed: $l" }
@@ -245,9 +246,30 @@ function Sync-UTBinding {
     if ($i -ge 0 -and $lines[$i] -ne $want) { $lines[$i] = $want; Set-Content -LiteralPath $userIni $lines -Encoding Ascii }
 }
 
+function New-UTMutedIni {
+    # A copy of the game's ini whose first search path is a folder with silenced sound packages (tools\mute_sounds.py):
+    # the game takes a package from the first folder that has it. The user's own ini is only read.
+    param([Parameter(Mandatory)][string]$SoundDir, [string]$Source = (Join-Path $UTSystem 'UnrealTournament.ini'),
+          [string]$Target = (Join-Path $UTSystem $script:MutedIni))
+    $latin = [Text.Encoding]::GetEncoding(28591)
+    $done = $false
+    $lines = foreach ($l in [IO.File]::ReadAllLines($Source, $latin)) {
+        if (-not $done -and $l -match '^Paths=') { "Paths=$($SoundDir.Replace('\', '/').TrimEnd('/'))/*.uax"; "Paths=$($SoundDir.Replace('\', '/').TrimEnd('/'))/*.u"; $done = $true }
+        $l
+    }
+    if (-not $done) { throw "no Paths= line in ${Source}: sounds cannot be muted" }
+    [IO.File]::WriteAllLines($Target, [string[]]$lines, $latin)
+}
+
+function Test-UTMuted([Parameter(Mandatory)][Diagnostics.Process]$Process) {
+    # was this game started with muted sound packages?
+    [bool]((Get-CimInstance Win32_Process -Filter "ProcessId=$($Process.Id)").CommandLine -match "ini=$([regex]::Escape($script:MutedIni))")
+}
+
 function Start-UTDemo {
     # Launch UT and play a demo. Returns when the DemoDirector watcher reports the demo level.
-    param([Parameter(Mandatory)][string]$DemoPath, [double]$TimeoutSec = 90)
+    # -MutedSounds: folder with silenced sound packages the demo should use instead of the real ones.
+    param([Parameter(Mandatory)][string]$DemoPath, [double]$TimeoutSec = 90, [string]$MutedSounds)
     # Demos from NPLoader/ACE servers can freeze UT for 1-2 minutes at startup (not responding, idle CPU: the loader
     # waits on something, then goes on). DD_START_TIMEOUT gives such demos more time (Scan-All retries with 300 s).
     if ($env:DD_START_TIMEOUT) { $TimeoutSec = [double]$env:DD_START_TIMEOUT }
@@ -268,6 +290,7 @@ function Start-UTDemo {
     $min = $env:UT_MINIMIZED -eq '1'
     $sp = @{ FilePath = (Join-Path $UTSystem 'UnrealTournament.exe'); ArgumentList = "-exec=$(Join-Path $Runtime 'start.txt')", '-FORCELOGFLUSH'
              WorkingDirectory = $UTSystem; PassThru = $true }
+    if ($MutedSounds) { New-UTMutedIni $MutedSounds; $sp.ArgumentList += "ini=$script:MutedIni" }
     if ($min) { $sp.WindowStyle = 'Minimized' }
     $prevFg = [UTWin]::GetForegroundWindow()   # the user's window, handed back after UT grabs focus
     $p = Start-Process @sp
@@ -310,38 +333,95 @@ function Start-UTDemo {
     throw "Demo did not start within $TimeoutSec s"
 }
 
+# --- commands the game must not miss ---------------------------------------------------------------------------
+# Every command goes through the one file runtime\cmd.txt. When the game stutters longer than the settle time, the next
+# command overwrites the file before the game has read it, and the first one is lost: a lost "slomo 1" let a demo race to
+# its end at 32x. So send "ddstatus" in the same file and go on only when its answer shows the new state.
+function Get-UTClock { [Diagnostics.Stopwatch]::GetTimestamp() / [Diagnostics.Stopwatch]::Frequency }   # seconds; tests replace it
+
+function Set-UTSpeed([Parameter(Mandatory)][double]$Speed) {
+    # Set the playback speed (slomo); returns the status that confirms it.
+    $txt = $Speed.ToString([Globalization.CultureInfo]::InvariantCulture)
+    for ($try = 1; $try -le 6; $try++) {
+        Send-UTCommand "slomo $txt", 'ddstatus' -SettleMs 0
+        $l = Wait-UTLog -Pattern '^DemoDirector: DD\|STATUS\|' -TimeoutSec 3
+        if ($l) {
+            $st = ConvertFrom-DDLine $l
+            if ([math]::Abs([double]::Parse($st.speed, [Globalization.CultureInfo]::InvariantCulture) - $Speed) -lt 0.01) { return $st }
+        }
+    }
+    throw "The game did not take the speed $txt"
+}
+
+function Set-UTPaused([Parameter(Mandatory)][bool]$Paused) {
+    # "pause" only toggles: look first, toggle when needed, look again. Returns the status that confirms it.
+    for ($try = 1; $try -le 6; $try++) {
+        $st = Get-UTStatus -TimeoutSec 3
+        if (-not $st) { continue }
+        if (($st.paused -ne '0') -eq $Paused) { return $st }
+        Send-UTCommand 'pause', 'ddstatus' -SettleMs 0
+        [void](Wait-UTLog -Pattern '^DemoDirector: DD\|STATUS\|' -TimeoutSec 3)
+    }
+    throw "The game did not $(if ($Paused) { 'pause' } else { 'resume' })"
+}
+
 function Invoke-UTSeek {
     # Seek to demo time (seconds since demo start, uDemo SeekTo). Returns the reported time after the seek.
     param([Parameter(Mandatory)][double]$Seconds, [double]$TimeoutSec = 240)
     if ($env:DD_SEEK_TIMEOUT) { $TimeoutSec = [double]$env:DD_SEEK_TIMEOUT }   # heavy late seeks (20+ min demos)
+    $inv = [Globalization.CultureInfo]::InvariantCulture
     $st = Get-UTStatus
-    # Long forward jumps: uDemo's SeekTo can be very slow on heavy demos, so fast-forward
-    # at 32x (as fast as the scanner) to just before the target, then finish with SeekTo.
-    # Stop 30 s short: on crowded demos (20 players) status polling lags and 32x overshot by 13-18 s, and every
-    # retry is then a slow backward seek. SeekTo covers the last 30 s forward.
+    # Long forward jumps: uDemo's SeekTo can be very slow on heavy demos, so fast-forward to 30 s before the target and
+    # let SeekTo do the rest. On a crowded demo a status can come seconds late, so slow down on the way: at least 4 s are
+    # left to the target at any speed. Past the target only a slow backward seek helps.
     if ($st -and ($Seconds - $st.t) -gt 45) {
-        if ($st.paused -ne '0') { Send-UTCommand 'pause' -SettleMs 100 }
-        Send-UTCommand 'slomo 32' -SettleMs 0
+        if ($st.paused -ne '0') { [void](Set-UTPaused $false) }
+        $speed = 0; $done = $false
         try {
-            $ff = [Diagnostics.Stopwatch]::StartNew()
-            while ($ff.Elapsed.TotalSeconds -lt $TimeoutSec) {
+            $ff = Get-UTClock
+            while ((Get-UTClock) - $ff -lt $TimeoutSec) {
+                if ($st) {
+                    $left = $Seconds - $st.t
+                    if ($left -le 30) { break }
+                    $want = $(if ($left -ge 128) { 32 } elseif ($left -ge 64) { 16 } else { 8 })
+                    if ($want -ne $speed) { $st = Set-UTSpeed $want; $speed = $want; continue }
+                }
                 Start-Sleep -Milliseconds 250
-                $cur = Get-UTStatus
-                if ($cur -and $cur.t -ge $Seconds - 30) { break }
+                $st = Get-UTStatus -TimeoutSec 2
             }
+            [void](Set-UTSpeed 1); $done = $true
         } finally {
-            # slomo is saved to the ini (GameSpeed); never leave it at 32, also when the caller is interrupted
-            Send-UTCommand 'slomo 1' -SettleMs 100
+            # slomo is saved to the ini (GameSpeed); never leave it fast, also when the caller is interrupted
+            if (-not $done) { try { [void](Set-UTSpeed 1) } catch { Write-Warning "$_" } }   # keep the first error
         }
     }
-    Send-UTCommand ("seekto {0}" -f $Seconds.ToString([Globalization.CultureInfo]::InvariantCulture)) -SettleMs 0
-    $sw = [Diagnostics.Stopwatch]::StartNew()
-    # uDemo logs "<lts> EndSeek at <t>" when it is done
-    $l = Wait-UTLog -Pattern 'EndSeek at' -TimeoutSec $TimeoutSec
-    if (-not $l) { throw "Seek to $Seconds did not finish within $TimeoutSec s" }
+    $sw = Get-UTClock
+    $cmd = 'seekto {0}' -f $Seconds.ToString($inv)
+    Send-UTCommand $cmd -SettleMs 0
+    # uDemo logs "<lts> EndSeek at <t>" when it is done. No answer: ask, and send it again only if the game says that it is
+    # not seeking. During a seek the game answers late or not at all.
+    $l = $null; $asked = Get-UTClock; $asks = 0; $sent = 1
+    while (-not $l) {
+        if ((Get-UTClock) - $sw -gt $TimeoutSec) { throw "Seek to $Seconds did not finish within $TimeoutSec s" }
+        if (-not (Get-UTProcess)) { throw 'UT process exited' }
+        $idle = $false
+        foreach ($n in (Read-UTLogNew)) {
+            if ($n -match '^Critical:') { throw "UT crashed: $n" }
+            if ($n -match 'EndSeek at') { $l = $n }
+            elseif ($n -match 'DD\|LEVELCHANGE\|') { throw "The demo ended during the seek to $Seconds" }
+            elseif ($n -match '^DemoDirector: DD\|STATUS\|') { $idle = $asks -gt 0 -and $n -match '\|seeking=False\|' }
+        }
+        if ($l) { break }
+        if ($idle) {
+            if ($sent -ge 5) { throw "The game did not take the seek to $Seconds" }
+            Send-UTCommand $cmd -SettleMs 0; $sent++; $asks = 0; $asked = Get-UTClock
+        } elseif ((Get-UTClock) - $asked -gt 4) { Send-UTCommand 'ddstatus' -SettleMs 0; $asks++; $asked = Get-UTClock }
+        Start-Sleep -Milliseconds 100
+    }
+    $wall = (Get-UTClock) - $sw
     Start-Sleep -Milliseconds 300
     $after = Get-UTStatus
-    [pscustomobject]@{ Requested = $Seconds; Reported = $after.t; WallSec = [math]::Round($sw.Elapsed.TotalSeconds, 2); EndSeekLine = $l }
+    [pscustomobject]@{ Requested = $Seconds; Reported = $after.t; WallSec = [math]::Round($wall, 2); EndSeekLine = $l }
 }
 
 function Stop-UT {

@@ -18,6 +18,7 @@ sys.path[:0] = [TOOLS, os.path.join(TOOLS, 'xray')]
 import xray                                                                                          # noqa: E402
 import xray_camera as C                                                                              # noqa: E402
 import xray_level as X                                                                               # noqa: E402
+import xray_marks as M                                                                               # noqa: E402
 
 NAMES = ['None', 'Core', 'Class', 'Engine', 'Package', 'Light', 'Light0', 'Level', 'LevelInfo', 'LightBrightness', 'Location', 'Vector', 'bCorona', 'Region']
 
@@ -156,6 +157,37 @@ class CommandLine(unittest.TestCase):
                     ['M', 'a.png', '--at', '2'], ['M', 'a.mp4', '--samples', '0']):
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 xray.arguments(bad)
+
+
+class Marks(unittest.TestCase):
+    """the geometry of the blueprint marks"""
+    def test_outline_drops_the_seam_of_a_flat_square_and_keeps_a_corner(self):
+        a, b, c, d, e, f = (0, 0, 0), (100, 0, 0), (100, 100, 0), (0, 100, 0), (100, 0, 100), (100, 100, 100)
+        square = [(a, b, c), (a, c, d)]
+        self.assertEqual(len(M.outline(square)), 4)                            # four sides, no diagonal
+        both = M.outline(square + [(b, e, f), (b, f, c)])
+        self.assertEqual(len(both), 7)                                         # the shared side of floor and wall counts once
+        self.assertTrue(any({tuple(x), tuple(y)} == {b, c} for x, y in both.astype(int).tolist()))
+        self.assertEqual(len(M.outline(square, smallest=101)), 0)
+        self.assertEqual(M.outline([(a, b, b)]).shape, (0, 2, 3))              # a triangle without a surface
+
+    def test_part_cuts_by_length(self):
+        p = [(0, 0, 0), (10, 0, 0), (10, 0, 0), (10, 30, 0)]                   # with a doubled point
+        self.assertEqual(M.part(p, .125, .5).tolist(), [[5, 0, 0], [10, 0, 0], [10, 10, 0]])
+        self.assertEqual(M.part(p).tolist(), [[0, 0, 0], [10, 0, 0], [10, 30, 0]])
+        self.assertEqual(len(M.part(p, .4, .4)), 0)
+
+    def test_band_has_its_width_and_does_not_twist(self):
+        p = np.array([(0, 0, 0), (100, 0, 0), (200, 10, 0), (110, 20, 0), (0, 20, 0)], float)      # nearly a U-turn
+        a, b = M.band(p, 12, (50, 0, 5000))
+        self.assertTrue(np.allclose(np.linalg.norm(b - a, axis=1), 12))
+        self.assertTrue((((b - a)[1:] * (b - a)[:-1]).sum(1) >= 0).all())
+
+    def test_wave_grows_from_the_centre(self):
+        e = np.array([[(0, 0, 0), (10, 0, 0)], [(9000, 0, 0), (9010, 0, 0)]], float)
+        g = M.wave(e, (0, 0, 0), 1.)
+        self.assertEqual((g[0], g[1]), (1, 0))
+        self.assertTrue((M.wave(e, (0, 0, 0), 0) == 0).all() and (M.wave(e, (0, 0, 0), 9) == 1).all())
 
 
 if __name__ == '__main__':

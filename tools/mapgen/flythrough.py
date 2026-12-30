@@ -555,7 +555,7 @@ class Planner:
         # (lightly smoothed: the gaze's smoothing would blur a short corridor between two halls away)
         tight = np.nonzero(gauss(np.clip((op - open_lo) / (open_hi - open_lo), 0, 1), 150.0 / step) < 0.5)[0]
         first_open = int(tight[0]) if len(tight) else len(S) - 1
-        last_open = int(tight[-1]) + 1 if len(tight) else 0
+        last_open = min(int(tight[-1]) + 1, len(S) - 1) if len(tight) else 0
         if reverse > 0 and s[first_open] - hold >= min_turn:
             runs.append((0, first_open, True))
         mids, a = [], None

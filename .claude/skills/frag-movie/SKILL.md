@@ -125,6 +125,8 @@ Before starting, tell the user: UT and OBS will flash and jump around, and the P
 - Each shot writes `<id>.json` with `meanLuma` (> 22, otherwise the clip is black), `measuredRate` and `wallScale`
   (real / planned playback time, 0.99-1.01; far off = the demo can't play at that speed: swap the moment).
 - Don't run heavy encodes while UT renders; the game owns the screen and the GPU.
+- **Wrong announcer voice in a demo?** It can come from the server's own sound pack. `Render-Clip.ps1 -MuteSounds` silences
+  it and the original calls are laid on in the edit: `docs/GAME-SOUND.md`.
 
 ## 5. Review and fix
 
