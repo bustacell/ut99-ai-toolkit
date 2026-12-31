@@ -1,6 +1,9 @@
 <!-- Shared file of the UT AI toolkits: one copy serves several games. Change it in the toolkit core, then sync. -->
 # X-ray: a level from outside
 
+For archive contact sheets, a comparison of two firing positions, a cutaway movie or a frame-matched
+4K remaster, see [Sightlines](SIGHTLINES.md). Those tools work without Blender.
+
 The game only shows a level from inside. `tools/xray` draws the real map, with its own textures and its own light, from
 anywhere: from outside with the rooms lying open, from below, as a slow turn or along a stored camera move. The game
 doesn't have to run. You need Blender 4.5 or newer (tested with 5.2), FFmpeg and a graphics card.
