@@ -43,6 +43,7 @@ Example paths are placeholders in `config.linux.example.json` at the repo root.
 | `tools/blender/assetpaths.py` | both | Paths from `config.json` (assets, work, Blender, fonts); puts `binDirs` on PATH |
 | `tools/blender/extract_assets.py` | Python | Meshes, maps, textures, sounds, music from your UT install → `assets/ut` |
 | `tools/blender/ut_export.py PACKAGE OUT_DIR` (`--list`) | Python | Textures, sounds and songs out of a package without `ucc` (`--png`: masked skins with their real holes); `extract_assets.py` falls back to it |
+| `tools/blender/ut_font.py PACKAGE FONT "TEXT" OUT.png` | Python | Text in the game's own letters, transparent, any colour: the yellow ladder menu (up to 60 pixels high), the windows, the scoreboard digits |
 | `tools/blender/ut_mesh.py PKG.u MESH OUT.npz` (`--list`) | Python | UT99 LodMesh reader |
 | `tools/blender/ut_studio.py PACKAGE MESH OUT.png\|.mp4` | Python | Thumbnails, cut-outs, turntables and small scenes of models in seconds, without Blender or a graphics card ([CLOUD-FILMS.md](CLOUD-FILMS.md)) |
 | `tools/blender/ut_studio_map.py`, `ut_studio_fx.py`, `ut_studio_film.py`, `ut_studio_sound.py`, `ut_studio_title.py`, `ut_studio_guns.py` | Python | For UT Studio: a map as the set, smoke, fire and beams, films in pieces, their sound, titles and fades, weapons with open barrels ([CLOUD-FILMS.md](CLOUD-FILMS.md) sections 3 and 8) |

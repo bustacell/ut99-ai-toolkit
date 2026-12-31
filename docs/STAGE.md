@@ -21,7 +21,7 @@ All times are seconds from the start of the scene, places are the map's own unit
 | Key | Meaning |
 |---|---|
 | `map`, `seconds` | the map and the length of the scene |
-| `shots` | the first starts at 0, each lasts until the next. `keys`: `[x, y, z, look x, look y, look z, fov, roll]`, evenly spread over the shot and joined by a smooth curve; one key = a still camera. Or `file`: a `.shot.json` ([SHOT-FORMAT.md](SHOT-FORMAT.md)), relative to the scene file |
+| `shots` | the first starts at 0, each lasts until the next. `keys`: `[x, y, z, look x, look y, look z, fov, roll]`, evenly spread over the shot and joined by a smooth curve; one key = a still camera. Or `file`: a `.shot.json` ([SHOT-FORMAT.md](SHOT-FORMAT.md)), relative to the scene file; one with a single frame is a still camera |
 | `figures` | up to 16, see below |
 | `sky` | `stop` (when it starts to brake), `brake` (how long that takes), `restart` (optional), `rest` (optional: the resting rotation in rotation units, so that every take shows the same sky; the game log prints the one it used) |
 | `events` | `at`, `tag`: triggers everything in the map with that tag, e.g. a door |
@@ -62,6 +62,9 @@ Look at a take before you use it: a contact sheet, the first and last picture of
 - When you record with OBS instead: on a 60 Hz screen, display sync on and no frame limit gave the most even motion
   (2 uneven pictures of 359; a limit of 240 gave 28). With this tool's own recorder sync makes no difference.
 
+- **To film the view of an old screenshot** let `tools/xray/xray_spot.py` work out the camera
+  ([XRAY.md](XRAY.md#where-was-this-picture-taken)); its shot file goes straight into `shots` as `file`.
+
 ## Skies
 
 - A map can have several sky boxes. `bHighDetail` on a `SkyZoneInfo` makes the game choose by the detail setting:
@@ -81,4 +84,7 @@ Look at a take before you use it: a contact sheet, the first and last picture of
 - **Something in the map can spoil a planned hit.** On AS-Frigate the ship's own automatic guns shoot its big shells down
   after about two seconds, far in front of the gate. Watch where a shot really ends, not only when; if a map actor gets in
   the way, switch it off in your own game package, never in the map file.
+- **Let nothing else work while the game records.** Sixteen small FFmpeg jobs beside it cut the share of new pictures from 98
+  to 68 percent.
+- **A flag at home is drawn by its stand** (`FlagBase`), not by the flag. In a package of your own, hide both.
 - `stage.py` finds the start of the scene by two seconds of black. A scene that starts almost black gets a warning.

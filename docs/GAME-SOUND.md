@@ -27,6 +27,11 @@ file = C:/takes/take.al.wav
 - **The file's creation time is about 50 ms early** as the start of the sound. `al_sound.py` adds that. When you lay sound and
   picture together yourself, check it on a muzzle flash.
 
+**An empty map can be truly silent.** The game only plays what lies close to the camera, and some maps have nothing there
+(DM-Tempest and DOM-Olden have no ambient loops at all). When another map records with sound, the recorder is fine: lay a
+loop of the map or of the game under the picture (`tools/blender/ut_export.py` gets it out of the package), and keep it
+quiet.
+
 ## Use the original announcer
 
 Many installs have a modded `Announcer.uax`; `docs/HEADSHOT.md` section 8.3 says how to tell and where the user's own

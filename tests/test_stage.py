@@ -74,6 +74,9 @@ class StageTest(unittest.TestCase):
             self.assertIn('P[20]=(X=60.00,Y=0.00,Z=0.00)', lines)      # 2 s at 30 pictures a second
             with self.assertRaisesRegex(ValueError, 'lasts 4.0 s'):
                 stage.plan(small(seconds=6, shots=[{'at': 0, 'file': 'move.shot.json'}]), d)
+            stage.shotfile.save(stage.shotfile.new(frames[7:8], 30, 'ut99', 'CTF-Face', 'still'), os.path.join(d, 'still.shot.json'))
+            lines, _ = stage.plan(small(seconds=6, shots=[{'at': 0, 'file': 'still.shot.json'}]), d)      # one frame: stands still
+            self.assertEqual({x.split('=', 1)[1] for x in lines if x.startswith('P[')}, {'(X=7.00,Y=0.00,Z=0.00)'})
 
     def test_mistakes_are_named(self):
         fig = {'who': 'Blake', 'at': [0, 0, 0]}

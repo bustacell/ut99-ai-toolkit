@@ -463,6 +463,8 @@ The scene file, and what makes staged figures look alive: [docs/STAGE.md](docs/S
   [test an editable Blender project after moving it](docs/BLENDER.md#hand-over-an-editable-sequencer-project).
 - X-ray: `blender -b --factory-startup -P tools\xray\xray.py -- CTF-Face output\face.mp4` shows a whole map from outside,
   with its own textures and light, as a still, a slow turn or along a stored camera move (`docs/XRAY.md`).
+- `python tools\xray\xray_spot.py` finds out where an old screenshot of a map was taken, so you can film the same view again
+  (`docs/XRAY.md`), and `python tools\blender\ut_font.py` writes text in the letters of the game's own menu.
 - Offline tests (no game, no OBS, synthetic data): `python -m unittest discover -s tests -v` and
   `pwsh -File tests/Test-PowerShell.ps1`. They also run on every pull request (`.github/workflows/tests.yml`).
 

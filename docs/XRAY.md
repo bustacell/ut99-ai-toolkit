@@ -71,6 +71,36 @@ def shot(t):
 
 Give the path many points (every 10 to 50 units): the strip turns towards the camera at every point.
 
+## Where was this picture taken?
+`tools/xray/xray_spot.py` finds the camera of an old screenshot, so that today's game can show the same view: fly into the
+menu picture of a map, or put 1999 beside today. It needs no Blender.
+
+```
+python tools\xray\xray_spot.py marks DM-Morpheus --picture output\spot\old.png          the glowing lamps, the menu picture
+python tools\xray\xray_spot.py solve output\spot\points.json --out output\spot\old.shot.json --overlay output\spot\check.png
+```
+
+`points.json` says which lamp is where in the picture:
+
+```json
+{"map": "DM-Morpheus", "picture": "old.png",
+ "points": [["Light277", 915, 155], ["Light280", 430, 105], ["Light13", 42, 280], ["Light356", 432, 383], ["Light340", 92, 494]]}
+```
+
+- **Lamps with a glow are the best marks:** their middle is easy to hit and their place is in the map file. Corners of walls
+  work too (`[x, y, z]` instead of a name), but they are easily read off a few pixels wrong.
+- **Start with five or six sure points, look at the overlay, add the lamps it shows** (yellow), solve again. Points at
+  different distances count more than many on one wall.
+- Don't know which lamp is which? Try the few possible orders; a wrong one misses by far more than the right one.
+- **Trust "left out" and the units behind it, not "middle".** With points read off roughly the middle error still looks
+  fine while the camera is 150 units off. The tool then says ROUGH.
+- A map without glowing lamps: `marks MAP --all` lists items, player starts and flags. The maps of UT99 carry their menu
+  picture, those of Unreal don't; there you bring your own screenshot.
+- Menu pictures are often a piece cut from the side of a larger view. The film camera looks straight ahead, so it gets a
+  wider field of view and the old picture lies somewhere in its frame: `picture_in_film` in the shot file.
+- Checked in the running game: on DM-Morpheus, with 14 lamps, the old picture and the new one differ by about 1.5 pixels of
+  the 256 the original has. Today's game is brighter than the old pictures; match the colours in the edit.
+
 ## Things that cost time once
 - **Build lines once per picture.** `frame` calls the shot once per sample. Keeping the batches for one picture, as in
   the example above, saved a fifth of the time with a few thousand edges. What really hurts is a Python loop over the

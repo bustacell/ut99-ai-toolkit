@@ -81,10 +81,12 @@ def shot_rows(shot, seconds, kdt, base):
     """One shot as camera rows (x y z, look x y z, fov, roll), one every kdt seconds."""
     if 'file' in shot:
         src = shotfile.load(os.path.join(base, shot['file']))
-        have = (len(src['frames']) - 1) / src['fps']
-        if have < seconds - .05:
-            raise ValueError(f'{shot["file"]} lasts {have:.1f} s, the shot needs {seconds:.1f} s')
         rows = [[*f['p'], *f['at'], f['fov'], f['roll']] for f in src['frames']]
+        have = (len(rows) - 1) / src['fps']
+        if len(rows) == 1:                                        # a still camera
+            rows *= 2
+        elif have < seconds - .05:
+            raise ValueError(f'{shot["file"]} lasts {have:.1f} s, the shot needs {seconds:.1f} s')
         out = []
         for i in range(max(2, math.ceil(seconds / kdt - 1e-6) + 1)):
             u = min(i * kdt * src['fps'], len(rows) - 1)

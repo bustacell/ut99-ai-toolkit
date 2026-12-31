@@ -96,6 +96,7 @@ brushes and sheets are never cut against each other: keep their faces in differe
 python tools\blender\ut_map.py <UT>\Maps\CTF-MyMap.unr geo.json
 python tools\mapgen\cam_check.py geo.json path.json --margin 64           # every frame: near, cross, view, inside
 python tools\mapgen\cam_find.py geo.json spec.json --out cams.json       # static spot that sees every "must" point
+python tools\xray\xray_spot.py solve points.json --out old.shot.json     # the camera of an old screenshot (docs/XRAY.md)
 python tools\mapgen\cam_path.py spec.json out\ --geo geo.json             # keys -> checked 60 fps frames + ddpath keys
 .\tools\mapgen\Render-Path.ps1 -Demo <empty-map demo> -Keys out\shot.ddpath.txt -Seconds 12.5 -Output shot.mp4
 # a whole map in one cinematic take in the running game (sky, lava and flags move): the best-known routes, high,
