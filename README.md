@@ -457,6 +457,8 @@ The scene file, and what makes staged figures look alive: [docs/STAGE.md](docs/S
   `python tools/fit_size.py film.mp4 --mb 30` for a copy that fits the size limit of a chat.
 - `python tools/film_gaps.py film.mp4` lists silence, black and standing pictures nobody planned, and
   `python tools/subtitles.py script.txt film.srt --audio voice.wav` makes subtitles timed by the spoken words.
+- `python tools/frame_check.py film.mp4 --sheet odd.jpg` finds faults that last only one to three pictures (run it on the
+  recorded pictures of a shot too), and `python tools/subtitle_preview.py film.mp4 film.srt` shows what the subtitles cover.
 - `python tools/youtube_delivery.py film.mp4 --out upload --caption eng=film.srt --zip` embeds and verifies
   subtitles and includes the SRT in the kit. Repeat `--caption` for each language.
   [Check a revised film](docs/CLOUD-FILMS.md#check-a-revision-against-the-file-the-viewer-gets) or
@@ -464,8 +466,8 @@ The scene file, and what makes staged figures look alive: [docs/STAGE.md](docs/S
 - X-ray: `blender -b --factory-startup -P tools\xray\xray.py -- CTF-Face output\face.mp4` shows a whole map from outside,
   with its own textures and light, as a still, a slow turn or along a stored camera move (`docs/XRAY.md`).
 - `python tools\xray\xray_spot.py` finds out where an old screenshot of a map was taken, so you can film the same view again
-- [Sightlines](docs/SIGHTLINES.md) shows how to survey a map archive, compare sightlines in a 3D cutaway and finish a 4K remaster
   (`docs/XRAY.md`), and `python tools\blender\ut_font.py` writes text in the letters of the game's own menu.
+- [Sightlines](docs/SIGHTLINES.md) shows how to survey a map archive, compare sightlines in a 3D cutaway and finish a 4K remaster.
 - Offline tests (no game, no OBS, synthetic data): `python -m unittest discover -s tests -v` and
   `pwsh -File tests/Test-PowerShell.ps1`. They also run on every pull request (`.github/workflows/tests.yml`).
 
